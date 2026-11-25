@@ -1,0 +1,746 @@
+{
+  "books": [
+    {
+      "id": "north-channel",
+      "title": "The North Channel",
+      "pages": [
+        {
+          "page_number": 1,
+          "text": "Lena wrapped the brass tide gauge in wool after a fishing net snagged the float during the storm. The harbour log shows the tide reading missing at dawn."
+        },
+        {
+          "page_number": 2,
+          "text": "The council sealed the north canal with sandbags until the lockkeeper could inspect a cracked hinge. A yellow signal on the bridge warned ferries to turn back."
+        },
+        {
+          "page_number": 3,
+          "text": "Sana found a complete set of tide records in an old biscuit tin behind the lighthouse stairs. The handwritten columns ended just before the winter flood."
+        },
+        {
+          "page_number": 4,
+          "text": "Niko stopped trimming the lamp wick once he noticed red smoke above the lantern. He switched to a reserve lamp after cleaning oil from the chimney."
+        },
+        {
+          "page_number": 5,
+          "text": "Before setting off, Lena tested the ferry's bilge pump with a bucket. The outlets discharged evenly, so she entered the result in the maintenance log."
+        },
+        {
+          "page_number": 6,
+          "text": "The engineering survey named the eastern sandbar as the shallowest point in the channel. Its corrected chart went to ferry captains before the evening sailing."
+        },
+        {
+          "page_number": 7,
+          "text": "The blue ledger recorded the ferry cooperative's share contributions, while a separate paper slip listed repair donations. Niko showed both to the housing committee."
+        },
+        {
+          "page_number": 8,
+          "text": "The harbour signal changed to three green flashes by unanimous vote. Unlike the previous yellow marker, it meant the eastern channel was open to shallow-draft boats."
+        },
+        {
+          "page_number": 9,
+          "text": "Sana noticed that two copies of the tide chart disagreed because one used the old benchmark. She based the comparison on the brass datum mark at the pier."
+        },
+        {
+          "page_number": 10,
+          "text": "At the final rescue, the crew recovered a silver compass from the flooded engine room. Its owner was identified by the initials engraved on the back."
+        }
+      ]
+    },
+    {
+      "id": "ridge-station",
+      "title": "Ridge Station Notes",
+      "pages": [
+        {
+          "page_number": 1,
+          "text": "Meera moved the humidity sensor into a louvered shelter on the east ridge. It had been reading high whenever sunlight warmed its plastic cover."
+        },
+        {
+          "page_number": 2,
+          "text": "The team opened the silver compass case but found only a hex key for the old wind mast. Its replacement fasteners were ordered from the valley workshop."
+        },
+        {
+          "page_number": 3,
+          "text": "A missing timestamp in the thermistor log came from a loose battery clip. Arjun used the station's paper notebook to recover the lunchtime reading."
+        },
+        {
+          "page_number": 4,
+          "text": "Arjun added two bags of gravel around the rain collector to stop runoff from crossing the sensor bed. The west hillside shed the most water after thunderstorms."
+        },
+        {
+          "page_number": 5,
+          "text": "The blue ledger at Ridge Station listed spare cable and battery packs. Each outgoing part was signed out with its stock code and the technician's initials."
+        },
+        {
+          "page_number": 6,
+          "text": "A forecast mismatch appeared because the valley and ridge stations reported in different time zones. Meera converted the export to a single time reference."
+        },
+        {
+          "page_number": 7,
+          "text": "The avalanche alert from the south ridge came from a geophone that detected a short vibration burst. The team closed the upper trail pending inspection."
+        },
+        {
+          "page_number": 8,
+          "text": "Arjun collected three meltwater samples in sterilized glass bottles. Each bottle was rinsed twice using water from its marked sampling point."
+        },
+        {
+          "page_number": 9,
+          "text": "The technician replaced the worn anemometer bearings before comparing wind speed to the handheld reference. The sensor stopped rattling after the bearing change."
+        },
+        {
+          "page_number": 10,
+          "text": "An unseasonal snowfall trapped the upper station's battery cabinet door. The caretaker cleared it using a wooden shovel rather than a metal blade."
+        }
+      ]
+    },
+    {
+      "id": "glass-common",
+      "title": "The Glass Common",
+      "pages": [
+        {
+          "page_number": 1,
+          "text": "Mina unpacked the brass tide gauge for the museum's maritime cabinet. The donor had enclosed a photograph of the gauge standing at a dry dock."
+        },
+        {
+          "page_number": 2,
+          "text": "When the greenhouse latch stuck, Bao rubbed graphite on the hinge. The key turned freely after the caretaker realigned the strike plate."
+        },
+        {
+          "page_number": 3,
+          "text": "Mina created a label showing that the rare flax seed came from the coastal seed bank. It belonged in the middle cabinet, away from direct sunlight."
+        },
+        {
+          "page_number": 4,
+          "text": "Bao's seedling cuttings failed after night temperatures fell below freezing. The remaining trays went onto a heated bench backed by bubble insulation."
+        },
+        {
+          "page_number": 5,
+          "text": "The greenhouse's blue ledger recorded where each cactus cutting had been collected. A separate label carried the date of its repotting."
+        },
+        {
+          "page_number": 6,
+          "text": "The moisture controller showed a fault because a probe had been inserted in gravel instead of compost. Mina pushed it deeper into the planting bed."
+        },
+        {
+          "page_number": 7,
+          "text": "A local potter gave the garden three unglazed jars. A jar buried beside the lemon tree released water slowly through its porous sides."
+        },
+        {
+          "page_number": 8,
+          "text": "The exhibition draft placed the raised herb beds beside the tall apple hedge. Bao reversed the layout to keep the basil out of the afternoon shadow."
+        },
+        {
+          "page_number": 9,
+          "text": "The workshop replaced a broken ceramic nozzle with a brass fitting. A fine mist returned to the propagation tray once the replacement sealed."
+        },
+        {
+          "page_number": 10,
+          "text": "The exhibit opened with a silver compass borrowed from the observatory. Its painted display stand had been salvaged from a closed school."
+        }
+      ]
+    }
+  ],
+  "queries": [
+    {
+      "id": "north-channel-1-1",
+      "book_id": "north-channel",
+      "max_page": 10,
+      "question": "What caused the tide gauge to stop recording?",
+      "relevant_pages": [
+        1
+      ]
+    },
+    {
+      "id": "north-channel-1-2",
+      "book_id": "north-channel",
+      "max_page": 1,
+      "question": "Which damaged instrument did Lena wrap in wool?",
+      "relevant_pages": [
+        1
+      ]
+    },
+    {
+      "id": "north-channel-2-1",
+      "book_id": "north-channel",
+      "max_page": 10,
+      "question": "Why were boats turned away from the north canal?",
+      "relevant_pages": [
+        2
+      ]
+    },
+    {
+      "id": "north-channel-2-2",
+      "book_id": "north-channel",
+      "max_page": 2,
+      "question": "What emergency material did the council use to close the canal?",
+      "relevant_pages": [
+        2
+      ]
+    },
+    {
+      "id": "north-channel-3-1",
+      "book_id": "north-channel",
+      "max_page": 10,
+      "question": "Where were the old tide measurements kept?",
+      "relevant_pages": [
+        3
+      ]
+    },
+    {
+      "id": "north-channel-3-2",
+      "book_id": "north-channel",
+      "max_page": 3,
+      "question": "At what point did the handwritten tide series end?",
+      "relevant_pages": [
+        3
+      ]
+    },
+    {
+      "id": "north-channel-4-1",
+      "book_id": "north-channel",
+      "max_page": 10,
+      "question": "What made Niko change to the backup light?",
+      "relevant_pages": [
+        4
+      ]
+    },
+    {
+      "id": "north-channel-4-2",
+      "book_id": "north-channel",
+      "max_page": 4,
+      "question": "Which maintenance step followed the red smoke?",
+      "relevant_pages": [
+        4
+      ]
+    },
+    {
+      "id": "north-channel-5-1",
+      "book_id": "north-channel",
+      "max_page": 10,
+      "question": "How did Lena test the ferry's equipment before departure?",
+      "relevant_pages": [
+        5
+      ]
+    },
+    {
+      "id": "north-channel-5-2",
+      "book_id": "north-channel",
+      "max_page": 5,
+      "question": "Where did the ferry crew record the pump check?",
+      "relevant_pages": [
+        5
+      ]
+    },
+    {
+      "id": "north-channel-6-1",
+      "book_id": "north-channel",
+      "max_page": 10,
+      "question": "Which section of water was identified as the shallowest?",
+      "relevant_pages": [
+        6
+      ]
+    },
+    {
+      "id": "north-channel-6-2",
+      "book_id": "north-channel",
+      "max_page": 6,
+      "question": "Who received the revised navigation chart?",
+      "relevant_pages": [
+        6
+      ]
+    },
+    {
+      "id": "north-channel-7-1",
+      "book_id": "north-channel",
+      "max_page": 10,
+      "question": "Where were the ferry co-op contributions recorded?",
+      "relevant_pages": [
+        7
+      ]
+    },
+    {
+      "id": "north-channel-7-2",
+      "book_id": "north-channel",
+      "max_page": 7,
+      "question": "How were the repair donations documented separately?",
+      "relevant_pages": [
+        7
+      ]
+    },
+    {
+      "id": "north-channel-8-1",
+      "book_id": "north-channel",
+      "max_page": 10,
+      "question": "What was the new visual signal for a passable channel?",
+      "relevant_pages": [
+        8
+      ]
+    },
+    {
+      "id": "north-channel-8-2",
+      "book_id": "north-channel",
+      "max_page": 8,
+      "question": "Which vessels were cleared to take the eastern channel?",
+      "relevant_pages": [
+        8
+      ]
+    },
+    {
+      "id": "north-channel-9-1",
+      "book_id": "north-channel",
+      "max_page": 10,
+      "question": "Why did the two navigation charts disagree?",
+      "relevant_pages": [
+        9
+      ]
+    },
+    {
+      "id": "north-channel-9-2",
+      "book_id": "north-channel",
+      "max_page": 9,
+      "question": "Which reference mark did Sana use to compare the charts?",
+      "relevant_pages": [
+        9
+      ]
+    },
+    {
+      "id": "north-channel-10-1",
+      "book_id": "north-channel",
+      "max_page": 10,
+      "question": "What object was recovered from the ferry during the rescue?",
+      "relevant_pages": [
+        10
+      ]
+    },
+    {
+      "id": "north-channel-10-2",
+      "book_id": "north-channel",
+      "max_page": 10,
+      "question": "How did the crew identify the compass owner?",
+      "relevant_pages": [
+        10
+      ]
+    },
+    {
+      "id": "ridge-station-1-1",
+      "book_id": "ridge-station",
+      "max_page": 10,
+      "question": "Why was the humidity sensor relocated?",
+      "relevant_pages": [
+        1
+      ]
+    },
+    {
+      "id": "ridge-station-1-2",
+      "book_id": "ridge-station",
+      "max_page": 1,
+      "question": "What kind of shelter did Meera install?",
+      "relevant_pages": [
+        1
+      ]
+    },
+    {
+      "id": "ridge-station-2-1",
+      "book_id": "ridge-station",
+      "max_page": 10,
+      "question": "What tool was inside the compass case?",
+      "relevant_pages": [
+        2
+      ]
+    },
+    {
+      "id": "ridge-station-2-2",
+      "book_id": "ridge-station",
+      "max_page": 2,
+      "question": "Where were the wind mast fasteners ordered from?",
+      "relevant_pages": [
+        2
+      ]
+    },
+    {
+      "id": "ridge-station-3-1",
+      "book_id": "ridge-station",
+      "max_page": 10,
+      "question": "What caused a gap in the thermistor data?",
+      "relevant_pages": [
+        3
+      ]
+    },
+    {
+      "id": "ridge-station-3-2",
+      "book_id": "ridge-station",
+      "max_page": 3,
+      "question": "Where did Arjun recover the missing midday observation?",
+      "relevant_pages": [
+        3
+      ]
+    },
+    {
+      "id": "ridge-station-4-1",
+      "book_id": "ridge-station",
+      "max_page": 10,
+      "question": "How did the team divert water around the rain collector?",
+      "relevant_pages": [
+        4
+      ]
+    },
+    {
+      "id": "ridge-station-4-2",
+      "book_id": "ridge-station",
+      "max_page": 4,
+      "question": "Which hillside contributed most of the runoff?",
+      "relevant_pages": [
+        4
+      ]
+    },
+    {
+      "id": "ridge-station-5-1",
+      "book_id": "ridge-station",
+      "max_page": 10,
+      "question": "What inventory did the station keep in its ledger?",
+      "relevant_pages": [
+        5
+      ]
+    },
+    {
+      "id": "ridge-station-5-2",
+      "book_id": "ridge-station",
+      "max_page": 5,
+      "question": "How did staff account for equipment taken from storage?",
+      "relevant_pages": [
+        5
+      ]
+    },
+    {
+      "id": "ridge-station-6-1",
+      "book_id": "ridge-station",
+      "max_page": 10,
+      "question": "Why did the two station forecasts fail to align?",
+      "relevant_pages": [
+        6
+      ]
+    },
+    {
+      "id": "ridge-station-6-2",
+      "book_id": "ridge-station",
+      "max_page": 6,
+      "question": "How did Meera correct the inconsistent reporting times?",
+      "relevant_pages": [
+        6
+      ]
+    },
+    {
+      "id": "ridge-station-7-1",
+      "book_id": "ridge-station",
+      "max_page": 10,
+      "question": "Which detector triggered the avalanche warning?",
+      "relevant_pages": [
+        7
+      ]
+    },
+    {
+      "id": "ridge-station-7-2",
+      "book_id": "ridge-station",
+      "max_page": 7,
+      "question": "What did the team do while waiting to inspect the alert?",
+      "relevant_pages": [
+        7
+      ]
+    },
+    {
+      "id": "ridge-station-8-1",
+      "book_id": "ridge-station",
+      "max_page": 10,
+      "question": "How did Arjun prepare the meltwater sample bottles?",
+      "relevant_pages": [
+        8
+      ]
+    },
+    {
+      "id": "ridge-station-8-2",
+      "book_id": "ridge-station",
+      "max_page": 8,
+      "question": "What kind of container held the meltwater specimens?",
+      "relevant_pages": [
+        8
+      ]
+    },
+    {
+      "id": "ridge-station-9-1",
+      "book_id": "ridge-station",
+      "max_page": 10,
+      "question": "What part of the anemometer was replaced?",
+      "relevant_pages": [
+        9
+      ]
+    },
+    {
+      "id": "ridge-station-9-2",
+      "book_id": "ridge-station",
+      "max_page": 9,
+      "question": "Which reference did the technician use to compare wind speed?",
+      "relevant_pages": [
+        9
+      ]
+    },
+    {
+      "id": "ridge-station-10-1",
+      "book_id": "ridge-station",
+      "max_page": 10,
+      "question": "What blocked the station's battery cabinet?",
+      "relevant_pages": [
+        10
+      ]
+    },
+    {
+      "id": "ridge-station-10-2",
+      "book_id": "ridge-station",
+      "max_page": 10,
+      "question": "Which tool freed the cabinet door?",
+      "relevant_pages": [
+        10
+      ]
+    },
+    {
+      "id": "glass-common-1-1",
+      "book_id": "glass-common",
+      "max_page": 10,
+      "question": "Which artifact did Mina prepare for the maritime cabinet?",
+      "relevant_pages": [
+        1
+      ]
+    },
+    {
+      "id": "glass-common-1-2",
+      "book_id": "glass-common",
+      "max_page": 1,
+      "question": "What photo came with the maritime exhibit donation?",
+      "relevant_pages": [
+        1
+      ]
+    },
+    {
+      "id": "glass-common-2-1",
+      "book_id": "glass-common",
+      "max_page": 10,
+      "question": "What material did Bao apply to the greenhouse hinge?",
+      "relevant_pages": [
+        2
+      ]
+    },
+    {
+      "id": "glass-common-2-2",
+      "book_id": "glass-common",
+      "max_page": 2,
+      "question": "Which door part did the caretaker adjust?",
+      "relevant_pages": [
+        2
+      ]
+    },
+    {
+      "id": "glass-common-3-1",
+      "book_id": "glass-common",
+      "max_page": 10,
+      "question": "Where did the rare flax specimen come from?",
+      "relevant_pages": [
+        3
+      ]
+    },
+    {
+      "id": "glass-common-3-2",
+      "book_id": "glass-common",
+      "max_page": 3,
+      "question": "Why was the flax label assigned to the middle cabinet?",
+      "relevant_pages": [
+        3
+      ]
+    },
+    {
+      "id": "glass-common-4-1",
+      "book_id": "glass-common",
+      "max_page": 10,
+      "question": "Why did the early cuttings die?",
+      "relevant_pages": [
+        4
+      ]
+    },
+    {
+      "id": "glass-common-4-2",
+      "book_id": "glass-common",
+      "max_page": 4,
+      "question": "Where did Bao transfer the remaining trays?",
+      "relevant_pages": [
+        4
+      ]
+    },
+    {
+      "id": "glass-common-5-1",
+      "book_id": "glass-common",
+      "max_page": 10,
+      "question": "What did the greenhouse ledger track for each cactus?",
+      "relevant_pages": [
+        5
+      ]
+    },
+    {
+      "id": "glass-common-5-2",
+      "book_id": "glass-common",
+      "max_page": 5,
+      "question": "Where was a cactus's repotting date recorded?",
+      "relevant_pages": [
+        5
+      ]
+    },
+    {
+      "id": "glass-common-6-1",
+      "book_id": "glass-common",
+      "max_page": 10,
+      "question": "What caused the controller's probe fault?",
+      "relevant_pages": [
+        6
+      ]
+    },
+    {
+      "id": "glass-common-6-2",
+      "book_id": "glass-common",
+      "max_page": 6,
+      "question": "How did Mina reposition the moisture sensor?",
+      "relevant_pages": [
+        6
+      ]
+    },
+    {
+      "id": "glass-common-7-1",
+      "book_id": "glass-common",
+      "max_page": 10,
+      "question": "How did the donated jar irrigate the lemon tree?",
+      "relevant_pages": [
+        7
+      ]
+    },
+    {
+      "id": "glass-common-7-2",
+      "book_id": "glass-common",
+      "max_page": 7,
+      "question": "Who provided the unglazed jars?",
+      "relevant_pages": [
+        7
+      ]
+    },
+    {
+      "id": "glass-common-8-1",
+      "book_id": "glass-common",
+      "max_page": 10,
+      "question": "Why was the garden exhibit arrangement reversed?",
+      "relevant_pages": [
+        8
+      ]
+    },
+    {
+      "id": "glass-common-8-2",
+      "book_id": "glass-common",
+      "max_page": 8,
+      "question": "Which feature was originally planned beside the apple hedge?",
+      "relevant_pages": [
+        8
+      ]
+    },
+    {
+      "id": "glass-common-9-1",
+      "book_id": "glass-common",
+      "max_page": 10,
+      "question": "Which misting component broke in the workshop?",
+      "relevant_pages": [
+        9
+      ]
+    },
+    {
+      "id": "glass-common-9-2",
+      "book_id": "glass-common",
+      "max_page": 9,
+      "question": "What material was the replacement nozzle made from?",
+      "relevant_pages": [
+        9
+      ]
+    },
+    {
+      "id": "glass-common-10-1",
+      "book_id": "glass-common",
+      "max_page": 10,
+      "question": "Where was the silver compass borrowed from?",
+      "relevant_pages": [
+        10
+      ]
+    },
+    {
+      "id": "glass-common-10-2",
+      "book_id": "glass-common",
+      "max_page": 10,
+      "question": "Where did the compass display stand come from?",
+      "relevant_pages": [
+        10
+      ]
+    }
+  ],
+  "boundary_cases": [
+    {
+      "id": "north-compass",
+      "book_id": "north-channel",
+      "max_page": 9,
+      "question": "silver compass from the flooded engine room",
+      "future_page": 10,
+      "other_book_id": "glass-common",
+      "other_page": 10,
+      "other_question": "silver compass borrowed from the observatory"
+    },
+    {
+      "id": "north-channel",
+      "book_id": "north-channel",
+      "max_page": 7,
+      "question": "three green flashes meant eastern channel open",
+      "future_page": 8,
+      "other_book_id": "glass-common",
+      "other_page": 5,
+      "other_question": "greenhouse blue ledger recorded cactus cutting"
+    },
+    {
+      "id": "ridge-avalanche",
+      "book_id": "ridge-station",
+      "max_page": 6,
+      "question": "avalanche alert geophone short vibration burst",
+      "future_page": 7,
+      "other_book_id": "north-channel",
+      "other_page": 1,
+      "other_question": "brass tide gauge fishing net snagged float during storm"
+    },
+    {
+      "id": "ridge-meltwater",
+      "book_id": "ridge-station",
+      "max_page": 7,
+      "question": "meltwater samples sterilized glass bottles",
+      "future_page": 8,
+      "other_book_id": "glass-common",
+      "other_page": 1,
+      "other_question": "brass tide gauge dry dock photograph"
+    },
+    {
+      "id": "glass-nozzle",
+      "book_id": "glass-common",
+      "max_page": 8,
+      "question": "broken ceramic nozzle brass fitting fine mist",
+      "future_page": 9,
+      "other_book_id": "north-channel",
+      "other_page": 1,
+      "other_question": "brass tide gauge fishing net snagged float during storm"
+    },
+    {
+      "id": "glass-compass",
+      "book_id": "glass-common",
+      "max_page": 9,
+      "question": "silver compass borrowed from the observatory",
+      "future_page": 10,
+      "other_book_id": "ridge-station",
+      "other_page": 2,
+      "other_question": "silver compass case only a hex key for old wind mast"
+    }
+  ]
+}

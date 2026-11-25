@@ -30,7 +30,7 @@ jobs:
     - name: Run RAG Anti-Spoiler, Streaming & Faithfulness Tests
       run: |
         cd backendAI
-        pytest test_rag.py test_streaming.py -v
+        pytest test_rag.py test_streaming.py test_retrieval_evaluation.py test_retrieval_scope.py -v
 
   frontend-build:
     name: Frontend Build & Type Validation
@@ -51,6 +51,9 @@ jobs:
       run: |
         cd frontend
         npm ci
+
+    - name: Test reader citation validation
+      run: node --test frontend/citationEvidence.test.js
 
     - name: Build Production Assets
       run: |

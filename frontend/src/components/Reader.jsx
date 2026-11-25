@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import usePdfRenderer from '../pdf/usePdfRenderer';
+import CitationEvidence from './CitationEvidence';
 
 const Reader = () => {
   const [searchParams] = useSearchParams();
@@ -195,7 +196,7 @@ const Reader = () => {
         },
         body: JSON.stringify({
           message: message,
-          book_id: String(id || bookTitle),
+          book_id: id ? String(id) : undefined,
           book_title: bookTitle,
           current_page: currentPage,
           total_pages: totalPages,
@@ -218,7 +219,8 @@ const Reader = () => {
       setMessages(prev => [...prev, { 
         role: 'ai', 
         text: aiResponse,
-        citations: data.citations || [],
+        citations: data.citations,
+        answerBookId: id,
         spoilerGuard: data.spoiler_guard_active,
         retrievalMethod: data.retrieval_method
       }]);
@@ -484,43 +486,14 @@ const Reader = () => {
             {messages.map((msg, i) => (
               <div key={i} className={`chatbot-message ${msg.role}`}>
                 <div>{msg.text}</div>
-                {msg.role === 'ai' && msg.retrievalMethod && (
-                  <div style={{ marginTop: '6px', fontSize: '11px', opacity: 0.7 }}>
-                    Retrieval: {msg.retrievalMethod.replace(/_/g, ' ')}
-                  </div>
-                )}
-                {msg.citations && msg.citations.length > 0 && (
-                  <div style={{ marginTop: '8px', paddingTop: '6px', borderTop: '1px solid rgba(0,0,0,0.08)' }}>
-                    <div style={{ fontSize: '10px', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'rgba(0,0,0,0.55)', marginBottom: '4px', fontWeight: 600 }}>
-                      Grounded Citations:
-                    </div>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
-                      {msg.citations.map((cite, cIdx) => (
-                        <button
-                          key={cIdx}
-                          type="button"
-                          onClick={() => hookNavigateToPage(cite.page_number)}
-                          title={`Excerpt: "${cite.text_excerpt}"`}
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '4px',
-                            padding: '3px 8px',
-                            borderRadius: '6px',
-                            fontSize: '11px',
-                            fontWeight: 600,
-                            background: '#e0e7ff',
-                            color: '#3730a3',
-                            border: '1px solid #c7d2fe',
-                            cursor: 'pointer',
-                            transition: 'all 0.15s ease'
-                          }}
-                        >
-                          📄 Page {cite.page_number}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
+                {msg.role === 'ai' && msg.answerBookId === id && (
+                  <CitationEvidence
+                    citations={msg.citations}
+                    bookId={id}
+                    totalPages={loading ? 0 : totalPages}
+                    retrievalMethod={msg.retrievalMethod}
+                    onNavigate={navigateToPage}
+                  />
                 )}
               </div>
             ))}

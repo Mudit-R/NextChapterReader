@@ -7,6 +7,7 @@ import { supabase } from '../lib/supabaseClient';
 import { transformBookCoverUrls } from '../lib/bookUtils';
 import { getCachedPdfUrl, cacheBookMetadata } from '../lib/pdfCache';
 import PdfCacheManager from './PdfCacheManager';
+import CitationEvidence from './CitationEvidence';
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 
@@ -1600,7 +1601,7 @@ const ReaderLocal = () => {
         },
         body: JSON.stringify({
           message: userMessage,
-          book_id: String(bookId || bookTitle),
+          book_id: bookId ? String(bookId) : undefined,
           book_title: bookTitle,
           current_page: currentPage,
           total_pages: totalPages,
@@ -1621,7 +1622,8 @@ const ReaderLocal = () => {
       setMessages(prev => [...prev, {
         role: 'ai',
         text: data.response || 'Sorry, I could not generate a response.',
-        citations: data.citations || [],
+        citations: data.citations,
+        answerBookId: bookId,
         retrievalMethod: data.retrieval_method,
       }]);
     } catch (error) {
@@ -2456,7 +2458,16 @@ const ReaderLocal = () => {
                     : 'bg-dark-gray/5 dark:bg-white/5 border border-dark-gray/30 dark:border-white/30 text-dark-gray dark:text-white max-w-[85%]'
                 }`}
               >
-                {msg.text}
+                <div>{msg.text}</div>
+                {msg.role === 'ai' && msg.answerBookId === bookId && (
+                  <CitationEvidence
+                    citations={msg.citations}
+                    bookId={bookId}
+                    totalPages={loading || error ? 0 : totalPages}
+                    retrievalMethod={msg.retrievalMethod}
+                    onNavigate={navigateToPage}
+                  />
+                )}
               </div>
             ))}
           </div>

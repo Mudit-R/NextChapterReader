@@ -82,32 +82,29 @@ class HybridVectorStore:
         self.bm25 = BM25Index()
         self._book_registry: Dict[str, Dict[str, Any]] = {}
 
-    def add_chunks(self, chunks: List[TextChunk]):
-        """Index a list of text chunks."""
-        if not chunks:
-            return
-
-        # Track existing IDs to avoid duplicate indexing
-        existing_ids = {c.chunk_id for c in self.chunks}
-        new_chunks = [c for c in chunks if c.chunk_id not in existing_ids]
+    def add_chunks(self, chunks: List[TextChunk]) -> int:
+        """Index new chunks, leaving the store unchanged if indexing fails."""
+        seen_ids = {chunk.chunk_id for chunk in self.chunks}
+        new_chunks = []
+        for chunk in chunks:
+            if chunk.chunk_id not in seen_ids:
+                new_chunks.append(chunk)
+                seen_ids.add(chunk.chunk_id)
         if not new_chunks:
-            return
+            return 0
 
-        start_idx = len(self.chunks)
-        self.chunks.extend(new_chunks)
+        new_embeddings = self.embedder.embed_documents([chunk.text for chunk in new_chunks])
+        embeddings = new_embeddings
+        if self.embeddings is not None:
+            embeddings = np.vstack([self.embeddings, new_embeddings])
 
-        # Compute dense embeddings
-        texts = [c.text for c in new_chunks]
-        new_embeddings = self.embedder.embed_documents(texts)
+        updated_chunks = self.chunks + new_chunks
+        bm25 = BM25Index(k1=self.bm25.k1, b=self.bm25.b)
+        bm25.fit([chunk.text for chunk in updated_chunks])
 
-        if self.embeddings is None or len(self.embeddings) == 0:
-            self.embeddings = new_embeddings
-        else:
-            self.embeddings = np.vstack([self.embeddings, new_embeddings])
-
-        # Re-fit BM25 on all chunks
-        all_texts = [c.text for c in self.chunks]
-        self.bm25.fit(all_texts)
+        self.chunks = updated_chunks
+        self.embeddings = embeddings
+        self.bm25 = bm25
 
         # Update book metadata registry
         for c in new_chunks:
@@ -121,6 +118,18 @@ class HybridVectorStore:
                 }
             self._book_registry[c.book_id]["chunk_count"] += 1
             self._book_registry[c.book_id]["pages"].add(c.page_number)
+        return len(new_chunks)
+
+    def _unique_book_id_for_title(self, title: str) -> Optional[str]:
+        key = title.strip().casefold()
+        if not key:
+            return None
+        matches = [
+            book_id
+            for book_id, metadata in self._book_registry.items()
+            if metadata["book_title"].strip().casefold() == key
+        ]
+        return matches[0] if len(matches) == 1 else None
 
     def search(
         self,
@@ -128,14 +137,19 @@ class HybridVectorStore:
         book_id: Optional[str] = None,
         max_page: Optional[int] = None,
         top_k: int = 5,
-        alpha: float = 0.6
+        alpha: float = 0.6,
+        *,
+        book_title: Optional[str] = None,
+        allow_legacy_title_alias: bool = True,
     ) -> List[Tuple[TextChunk, float, float, float]]:
         """
         Hybrid search combining Dense Cosine Similarity and Sparse BM25.
         
         Args:
             query: Question or search string.
-            book_id: Filter by target book ID.
+            book_id: Exact book ID. Legacy callers may pass a unique title here.
+            book_title: Unique title lookup when an ID is absent.
+            allow_legacy_title_alias: Permit an unknown ID to match a unique title.
             max_page: Anti-spoiler filter (only returns chunks with page_number <= max_page).
             top_k: Number of candidates to return.
             alpha: Weight for dense score (1.0 = dense only, 0.0 = BM25 only, 0.6 = balanced hybrid).
@@ -145,6 +159,18 @@ class HybridVectorStore:
         """
         if not self.chunks or self.embeddings is None:
             return []
+
+        scoped_id = None
+        if book_id is not None or book_title is not None:
+            if book_id in self._book_registry:
+                scoped_id = book_id
+            elif book_id is None:
+                scoped_id = self._unique_book_id_for_title(book_title or "")
+            elif allow_legacy_title_alias:
+                scoped_id = self._unique_book_id_for_title(book_id)
+
+            if scoped_id is None:
+                return []
 
         # 1. Compute Dense similarity
         query_vec = self.embedder.embed_query(query)
@@ -168,11 +194,8 @@ class HybridVectorStore:
         for idx in ranked_indices:
             chunk = self.chunks[idx]
             
-            # Apply book_id filter
-            if book_id and chunk.book_id != book_id:
-                # Also allow fuzzy title match if book_id was passed as title
-                if chunk.book_title.lower() != book_id.lower():
-                    continue
+            if scoped_id is not None and chunk.book_id != scoped_id:
+                continue
 
             # Apply Anti-Spoiler max_page filter
             if max_page is not None and chunk.page_number > max_page:

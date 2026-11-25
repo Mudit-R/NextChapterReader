@@ -19,6 +19,7 @@ from rag.models import (
     RAGQueryRequest,
     RAGQueryResponse,
     CitationChunk,
+    BookId,
     SearchChunkResult,
     RAGStatsResponse
 )
@@ -73,9 +74,9 @@ class ModerationResult(BaseModel):
 
 class ChatRequest(BaseModel):
     message: str
-    book_id: Optional[str] = None
+    book_id: Optional[BookId] = None
     book_title: str = ""
-    current_page: int = 1
+    current_page: int = Field(default=1, ge=1)
     total_pages: int = 0
     current_page_text: str = Field(default="", max_length=8000)
     enable_anti_spoiler: bool = True
@@ -118,11 +119,7 @@ async def rag_ingest_book(request: IngestDocumentRequest):
     generate embeddings, and index into the hybrid vector store.
     """
     try:
-        if not request.pages:
-            raise HTTPException(status_code=400, detail="No pages provided for ingestion.")
-
-        result = rag_engine.ingest_document(request)
-        return result
+        return rag_engine.ingest_document(request)
     except Exception as e:
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=f"Ingestion error: {str(e)}")
@@ -183,7 +180,7 @@ async def close_rag_clients():
 class RAGEvaluationRequest(BaseModel):
     query: str
     book_id: str
-    current_page: int = 1
+    current_page: int = Field(default=1, ge=1)
 
 
 @app.post("/api/rag/evaluate")
@@ -211,14 +208,14 @@ async def evaluate_rag_faithfulness(request: RAGEvaluationRequest):
 async def chat(request: ChatRequest):
     """
     Unified chat endpoint. If the book is indexed in the RAG store, performs grounded
-    retrieval with page citations. Otherwise falls back to parametric model memory.
+    retrieval with page citations. Guarded requests require in-scope evidence.
     """
     try:
         print(f"Received chat request: {request.message[:60]}... | Book: {request.book_title} | Page: {request.current_page}")
 
         rag_req = RAGQueryRequest(
             message=request.message,
-            book_id=request.book_id or request.book_title,
+            book_id=request.book_id,
             book_title=request.book_title,
             current_page=request.current_page,
             total_pages=request.total_pages,

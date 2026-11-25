@@ -201,15 +201,15 @@ class RAGEngine:
         )
 
         # Index in vector store
-        self.vector_store.add_chunks(chunks)
+        chunks_indexed = self.vector_store.add_chunks(chunks)
 
         return IngestResponse(
             book_id=req.book_id,
             book_title=req.book_title,
             pages_processed=len(req.pages),
-            chunks_indexed=len(chunks),
+            chunks_indexed=chunks_indexed,
             status="success",
-            message=f"Successfully indexed {len(chunks)} chunks across {len(req.pages)} pages for '{req.book_title}'."
+            message=f"Indexed {chunks_indexed} new chunks for '{req.book_title}'."
         )
 
     def search_chunks(
@@ -249,15 +249,20 @@ class RAGEngine:
         req: RAGQueryRequest,
     ) -> tuple[bool, float, List[CitationChunk], Optional[str]]:
         retrieval_started_at = time.perf_counter()
-        max_page = req.current_page if req.enable_anti_spoiler and req.current_page > 0 else None
+        max_page = req.current_page if req.enable_anti_spoiler else None
         spoiler_guard_active = max_page is not None
 
-        raw_candidates = self.vector_store.search(
-            query=req.message,
-            book_id=req.book_id or req.book_title,
-            max_page=max_page,
-            top_k=req.top_k * 2,
-        )
+        book_title = req.book_title.strip() or None
+        raw_candidates = []
+        if req.book_id is not None or book_title is not None:
+            raw_candidates = self.vector_store.search(
+                query=req.message,
+                book_id=req.book_id,
+                book_title=book_title,
+                max_page=max_page,
+                top_k=req.top_k * 2,
+                allow_legacy_title_alias=False,
+            )
         top_chunks = self.reranker.rerank(
             req.message,
             raw_candidates,
@@ -279,6 +284,7 @@ class RAGEngine:
                 CitationChunk(
                     chunk_id=chunk.chunk_id,
                     page_number=chunk.page_number,
+                    book_id=chunk.book_id,
                     text_excerpt=chunk.text[:160] + "..." if len(chunk.text) > 160 else chunk.text,
                     relevance_score=round(score, 3),
                 )
@@ -290,6 +296,8 @@ class RAGEngine:
                 CitationChunk(
                     chunk_id=f"current-page-{req.current_page}",
                     page_number=req.current_page,
+                    book_id=req.book_id,
+                    source="reader_page",
                     text_excerpt=page_text[:160] + "..." if len(page_text) > 160 else page_text,
                     relevance_score=1.0,
                 )
@@ -380,48 +388,44 @@ STRICT INSTRUCTIONS:
             model_ms=model_ms,
         )
 
+    @staticmethod
+    def _stream_finished_answer(result: RAGQueryResponse):
+        if result.response:
+            yield {"type": "token", "content": result.response, "index": 0}
+        yield {
+            "type": "done",
+            "citations": [citation.model_dump() for citation in result.citations],
+            "spoiler_guard_active": result.spoiler_guard_active,
+            "model_used": result.model_used,
+            "retrieval_method": result.retrieval_method,
+            "usage": result.usage,
+            "timings_ms": {**result.timings_ms, "time_to_first_token_ms": None},
+        }
+
     async def stream_query(self, req: RAGQueryRequest) -> AsyncIterator[Dict[str, Any]]:
         """Yield provider-generated content as it arrives, followed by query metadata."""
         query_started_at = time.perf_counter()
 
         if not self.api_key:
-            result = self.query(req)
-            if result.response:
-                yield {"type": "token", "content": result.response, "index": 0}
-            yield {
-                "type": "done",
-                "citations": [citation.model_dump() for citation in result.citations],
-                "spoiler_guard_active": result.spoiler_guard_active,
-                "model_used": result.model_used,
-                "retrieval_method": result.retrieval_method,
-                "usage": result.usage,
-                "timings_ms": {
-                    **result.timings_ms,
-                    "time_to_first_token_ms": None,
-                },
-            }
+            for event in self._stream_finished_answer(self.query(req)):
+                yield event
+            return
+
+        spoiler_guard_active, retrieval_ms, citations, system_prompt = self._prepare_grounded_context(req)
+        if system_prompt is None and spoiler_guard_active:
+            result = self._generate_fallback_response(
+                req, spoiler_guard_active, query_started_at, retrieval_ms,
+            )
+            for event in self._stream_finished_answer(result):
+                yield event
             return
 
         client = await self._get_async_groq_client()
         if client is None:
-            result = self.query(req)
-            if result.response:
-                yield {"type": "token", "content": result.response, "index": 0}
-            yield {
-                "type": "done",
-                "citations": [citation.model_dump() for citation in result.citations],
-                "spoiler_guard_active": result.spoiler_guard_active,
-                "model_used": result.model_used,
-                "retrieval_method": result.retrieval_method,
-                "usage": result.usage,
-                "timings_ms": {
-                    **result.timings_ms,
-                    "time_to_first_token_ms": None,
-                },
-            }
+            for event in self._stream_finished_answer(self.query(req)):
+                yield event
             return
 
-        spoiler_guard_active, retrieval_ms, citations, system_prompt = self._prepare_grounded_context(req)
         if system_prompt is None:
             system_prompt = f"""You are a helpful reading assistant for the book "{req.book_title}".
 The user is currently on page {req.current_page}.
@@ -535,7 +539,19 @@ Answer concisely about the book's general themes, characters, or reading compreh
         query_started_at: float,
         retrieval_ms: float,
     ) -> RAGQueryResponse:
-        """Handle cases where no book text has been indexed yet."""
+        """Handle requests with no in-scope evidence."""
+        if spoiler_guard:
+            result = RAGQueryResponse(
+                response=(
+                    "No in-scope text is available for this book. "
+                    "Load the current page or index the book to ask a grounded question."
+                ),
+                spoiler_guard_active=True,
+                retrieval_method="insufficient_evidence",
+                model_used="none",
+            )
+            return self._finish_query(result, query_started_at, retrieval_ms, model_ms=0.0)
+
         system_prompt = f"""You are a helpful reading assistant for the book "{req.book_title}".
 The user is currently on page {req.current_page}.
 Answer concisely about the book's general themes, characters, or reading comprehension."""
@@ -587,7 +603,7 @@ Answer concisely about the book's general themes, characters, or reading compreh
                 )
 
         result = RAGQueryResponse(
-            response=f"I'm your assistant for '{req.book_title}'. Index the book into the NextChapter RAG engine to unlock exact page citations and spoiler-free Q&A!",
+            response=f"I'm your assistant for '{req.book_title}'. Index the book into the NextChapter RAG engine to enable page-linked evidence!",
             citations=[],
             spoiler_guard_active=spoiler_guard,
             retrieval_method="none",

@@ -46,9 +46,13 @@ Users can browse public-domain classics, customize their library shelves, track 
 
 ### 1. In-Book Grounded RAG Assistant with Anti-Spoiler Guardrails
 - Grounded Question Answering: Retrieves relevant passages directly from the current book text to support answers to character, plot, and thematic questions. Generated answers may still be inaccurate.
-- Dynamic Page Cutoff: Reader specifies their current reading position (e.g. Page 42). The vector search and retrieval engine automatically ignores all chunks originating after page 42 when the filter is enabled; generated answers can still contain spoilers from model knowledge.
+- Book and page scope: A supplied book ID resolves only to that indexed edition. A title-only query requires a unique title. With the page cutoff active, later indexed passages are excluded from both response modes.
+- Evidence inspector: Readers can expand excerpts beneath each answer and see whether they came from indexed passages or the current reader page. The page button is available when the citation matches the open book and its page is within that edition.
+- Citation provenance: Indexed passages carry the originating book ID and page. Browser-supplied current-page text has a separate source label. With the page cutoff active, a request with no evidence returns an insufficient-evidence response before calling the model. Generated answers can still include details from model knowledge.
 - Dynamic Model Resolver: Automatically routes synthesis requests through Groq Cloud API with fallbacks across Llama 3.3 70B, Allam 2 7B, and Qwen 2.5.
 - Deep Reasoning Cleaner: Strips internal thought blocks and provides structured, cited responses.
+
+[Offline retrieval evaluation](backendAI/RETRIEVAL_EVALUATION.md) compares BM25, hashed vectors, hybrid search, and reranking on page-labeled queries.
 
 ### 2. High-Performance In-Browser PDF Reader
 - Canvas-Based Page Rendering: High-resolution PDF rendering powered by PDF.js with continuous vertical scroll and responsive width scaling.

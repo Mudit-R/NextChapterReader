@@ -1,22 +1,34 @@
-from typing import List, Optional, Dict, Any
-from pydantic import BaseModel, Field
+from typing import Annotated, Any, Dict, List, Literal, Optional
+
+from pydantic import BaseModel, Field, StringConstraints, field_validator
+
+
+BookId = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
 
 class PageTextItem(BaseModel):
     """Represents text extracted from a single book/document page."""
-    page_number: int = Field(..., description="1-indexed page number")
+    page_number: int = Field(..., ge=1, description="1-indexed page number")
     text: str = Field(..., description="Raw text extracted from this page")
     chapter_title: Optional[str] = Field(default=None, description="Optional chapter heading if identified")
 
 
 class IngestDocumentRequest(BaseModel):
     """Payload to ingest an entire book or batch of pages into the RAG vector index."""
-    book_id: str = Field(..., description="Unique identifier for the book")
+    book_id: BookId = Field(..., description="Unique identifier for the book")
     book_title: str = Field(..., description="Title of the book")
     author: Optional[str] = Field(default="Unknown Author", description="Author of the book")
-    pages: List[PageTextItem] = Field(..., description="List of page text objects")
+    pages: List[PageTextItem] = Field(..., min_length=1, description="List of page text objects")
     chunk_size: int = Field(default=600, description="Character chunk size for sliding window")
     chunk_overlap: int = Field(default=120, description="Character overlap between consecutive chunks")
+
+
+    @field_validator("pages")
+    @classmethod
+    def validate_page_numbers(cls, pages: List[PageTextItem]) -> List[PageTextItem]:
+        if len({page.page_number for page in pages}) != len(pages):
+            raise ValueError("Each page number must appear once per ingestion batch.")
+        return pages
 
 
 class IngestResponse(BaseModel):
@@ -35,14 +47,16 @@ class CitationChunk(BaseModel):
     page_number: int
     text_excerpt: str
     relevance_score: float = Field(default=0.0, description="Similarity or reranking score")
+    book_id: Optional[str] = None
+    source: Literal["indexed_passage", "reader_page"] = "indexed_passage"
 
 
 class RAGQueryRequest(BaseModel):
     """Query request sent by reader with anti-spoiler constraints."""
     message: str = Field(..., description="The user's question or prompt")
-    book_id: Optional[str] = Field(default=None, description="Target book identifier")
+    book_id: Optional[BookId] = Field(default=None, description="Target book identifier")
     book_title: str = Field(default="", description="Book title for context")
-    current_page: int = Field(default=1, description="Current page the reader is on")
+    current_page: int = Field(default=1, ge=1, description="Current page the reader is on")
     total_pages: int = Field(default=0, description="Total pages in the book")
     current_page_text: str = Field(default="", max_length=8000, description="Optional text extracted from the page currently open in the reader")
     enable_anti_spoiler: bool = Field(
