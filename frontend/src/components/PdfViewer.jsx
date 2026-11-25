@@ -1,112 +1,105 @@
-// PdfViewer.jsx
-// A minimal, production-ready PDF viewer component built on usePdfRenderer.
-// It renders thumbnails immediately and high-res canvases on-demand with smooth scrolling,
-// accurate page detection, zooming, and progress callbacks.
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
+import { ChevronLeft, ChevronRight, ZoomIn, ZoomOut } from 'lucide-react'
+import usePdfRenderer from '../pdf/usePdfRenderer'
 
-import React, { useEffect, useState } from 'react';
-import usePdfRenderer from '../pdf/usePdfRenderer';
-
-export default function PdfViewer({
-  pdfSource,                 // ArrayBuffer | URL string | Blob
+export default forwardRef(function PdfViewer({
+  pdfSource,
   initialPage = 1,
-  onPageChange = () => {},
-  onProgressUpdate = () => {},
+  onPageChange,
+  onDocumentReady,
   onLoadStatusChange,
   className = '',
-  style = {},
-}) {
-  const [loadStatus, setLoadStatus] = useState('idle');
-  const {
-    loadPdf,
-    currentPage,
-    totalPages,
-    zoom,
-    setZoom,
-    navigateToPage,
-    containerRef,
-  } = usePdfRenderer({
+}, ref) {
+  const [status, setStatus] = useState('loading')
+  const [pageInput, setPageInput] = useState(String(initialPage))
+  const [reload, setReload] = useState(0)
+  const { loadPdf, currentPage, totalPages, zoom, setZoom, navigateToPage, containerRef } = usePdfRenderer({
     initialPage,
     onPageChange,
-    onProgressUpdate,
-    lruLimit: 4, // keep 3–6 canvases in memory
-  });
+    lruLimit: 4,
+  })
+
+  // Renderer callbacks change with scroll and zoom. A source load follows the
+  // document, not the identity of a renderer callback.
+  const loader = useRef(loadPdf)
+  loader.current = loadPdf
 
   useEffect(() => {
-    if (!pdfSource) return;
-    let active = true;
-    setLoadStatus('loading');
-    onLoadStatusChange?.('loading');
-    loadPdf(pdfSource).then(() => {
-      if (active) {
-        setLoadStatus('ready');
-        onLoadStatusChange?.('ready');
-      }
-    }).catch((err) => {
-      // eslint-disable-next-line no-console
-      console.error('Failed to load PDF:', err);
-      if (active) {
-        setLoadStatus('error');
-        onLoadStatusChange?.('error');
-      }
-    });
-    return () => {
-      active = false;
-    };
-  }, [pdfSource, loadPdf, onLoadStatusChange]);
+    let active = true
+    setStatus('loading')
+    onLoadStatusChange?.('loading')
+    loader.current(pdfSource).then((pages) => {
+      if (!active) return
+      setStatus('ready')
+      onDocumentReady?.(Math.min(initialPage, pages), pages)
+      onLoadStatusChange?.('ready')
+    }).catch(() => {
+      if (!active) return
+      setStatus('error')
+      onLoadStatusChange?.('error')
+    })
+    return () => { active = false }
+  }, [pdfSource, initialPage, onDocumentReady, onLoadStatusChange, reload])
 
-  const zoomOut = () => setZoom((z) => Math.max(50, z - 10));
-  const zoomIn = () => setZoom((z) => Math.min(200, z + 10));
-  const resetZoom = () => setZoom(150);
+  useEffect(() => setPageInput(String(currentPage)), [currentPage])
+
+  function goToPage(value) {
+    if (!totalPages || !Number.isSafeInteger(value)) return
+    const page = Math.min(totalPages, Math.max(1, value))
+    navigateToPage(page, 'instant')
+    setPageInput(String(page))
+  }
+
+  useImperativeHandle(ref, () => ({ goToPage }))
 
   return (
-    <div className={`pdf-viewer-root ${className}`} style={{ display: 'flex', flexDirection: 'column', ...style }}>
-      {/* Optional minimal controls (can be removed if you provide external UI) */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px' }}>
-        <span style={{ fontSize: 12, color: '#666' }}>
-          Page {currentPage || 1} of {totalPages || '?'}
-        </span>
-        <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6 }}>
-          <button onClick={() => navigateToPage(Math.max(1, (currentPage || 1) - 1))} disabled={!totalPages || (currentPage || 1) <= 1}>
-            Prev
+    <div className={`pdf-viewer-root ${className}`}>
+      <div className="study-pdf-toolbar">
+        <div className="study-pdf-pagination">
+          <button type="button" className="study-icon-button" title="Previous page" aria-label="Previous page"
+            onClick={() => goToPage(currentPage - 1)} disabled={status !== 'ready' || currentPage <= 1}>
+            <ChevronLeft size={17} />
           </button>
-          <button onClick={() => navigateToPage(Math.min(totalPages || 1, (currentPage || 1) + 1))} disabled={!totalPages || (currentPage || 1) >= (totalPages || 1)}>
-            Next
+          <form onSubmit={(event) => { event.preventDefault(); goToPage(Number(pageInput)) }}>
+            <input aria-label="Go to PDF page" type="number" inputMode="numeric" min="1"
+              max={totalPages || undefined} value={pageInput}
+              onChange={(event) => setPageInput(event.target.value)} required disabled={status !== 'ready'} />
+            <span aria-label={`of ${totalPages || 'unknown'} pages`}>/ {totalPages || '—'}</span>
+          </form>
+          <button type="button" className="study-icon-button" title="Next page" aria-label="Next page"
+            onClick={() => goToPage(currentPage + 1)} disabled={status !== 'ready' || currentPage >= totalPages}>
+            <ChevronRight size={17} />
           </button>
-          <button onClick={zoomOut}>-</button>
-          <span style={{ fontSize: 12 }}>{zoom}%</span>
-          <button onClick={zoomIn}>+</button>
-          <button onClick={resetZoom} title="Reset zoom">Reset</button>
+        </div>
+        <div className="study-pdf-zoom">
+          <button type="button" className="study-icon-button" title="Zoom out" aria-label="Zoom out"
+            onClick={() => setZoom((value) => value - 10)} disabled={status !== 'ready' || zoom <= 50}>
+            <ZoomOut size={16} />
+          </button>
+          <button type="button" className="study-zoom-value" title="Reset zoom" aria-label={`Reset zoom from ${zoom}%`}
+            onClick={() => setZoom(150)} disabled={status !== 'ready'}>{zoom}%</button>
+          <button type="button" className="study-icon-button" title="Zoom in" aria-label="Zoom in"
+            onClick={() => setZoom((value) => value + 10)} disabled={status !== 'ready' || zoom >= 200}>
+            <ZoomIn size={16} />
+          </button>
         </div>
       </div>
-
-      {loadStatus === 'loading' && (
-        <div role="status" style={{ padding: '12px 16px', color: '#526052', textAlign: 'center' }}>
-          Loading the sample document…
+      {status === 'loading' && <p className="study-pdf-message" role="status">Opening PDF…</p>}
+      {status === 'error' && (
+        <div className="study-pdf-message" role="alert">
+          <p>The PDF couldn’t open in this viewer.</p>
+          <button type="button" className="study-secondary-button" onClick={() => setReload((value) => value + 1)}>
+            Retry PDF
+          </button>
         </div>
       )}
-      {loadStatus === 'error' && (
-        <div role="alert" style={{ padding: '14px 16px', color: '#7a3b28', background: '#fff4ee', textAlign: 'center' }}>
-          This PDF could not be rendered in the embedded reader.{' '}
-          {typeof pdfSource === 'string' && (
-            <a href={pdfSource} target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', fontWeight: 700 }}>
-              Open the PDF in a new tab
-            </a>
-          )}
-        </div>
-      )}
-
-      {/* Scrollable container that the hook manages */}
       <div
         ref={containerRef}
         className="pdf-scroll-container"
-        style={{
-          position: 'relative',
-          overflowY: 'auto',
-          overflowX: 'hidden',
-          height: 'calc(100vh - 56px)',
-          background: 'transparent',
-        }}
+        tabIndex={0}
+        aria-label="Pages in the PDF"
+        aria-busy={status === 'loading'}
       />
     </div>
-  );
-}
+  )
+})

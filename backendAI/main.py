@@ -1,6 +1,8 @@
+import asyncio
 import os
 import sys
 import traceback
+from contextlib import asynccontextmanager
 from typing import Optional, List
 
 if hasattr(sys.stdout, 'reconfigure'):
@@ -25,6 +27,9 @@ from rag.models import (
 )
 from rag.engine import RAGEngine
 from rag.evaluator import RAGEvaluator
+from study_library import get_study_library
+from study_mcp import mcp, streamable_http_app
+from study_routes import router as study_router
 
 # Load environment variables
 load_dotenv()
@@ -45,12 +50,26 @@ else:
 # Initialize RAG Engine & Evaluator
 rag_engine = RAGEngine(groq_api_key=API_KEY)
 rag_evaluator = RAGEvaluator(rag_engine)
+mcp_app = streamable_http_app()
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    await asyncio.to_thread(get_study_library)
+    try:
+        async with mcp.session_manager.run():
+            yield
+    finally:
+        await rag_engine.aclose()
+
 
 app = FastAPI(
     title="NextChapter AI & RAG Backend",
-    description="Microservices for Content Moderation, In-Book Grounded RAG Q&A, and Cover Art Generation",
-    version="2.0.0"
+    description="Reader AI and a page-scoped public study library",
+    version="2.1.0",
+    lifespan=lifespan,
 )
+app.include_router(study_router)
 
 # CORS settings
 app.add_middleware(
@@ -106,6 +125,11 @@ class ImageResponse(BaseModel):
 @app.get("/api/usage")
 async def usage_report():
     return rag_engine.get_usage_report()
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok", "study_editions": len(get_study_library().catalog().books)}
 
 
 # ==========================================
@@ -170,11 +194,6 @@ async def rag_query_stream(request: RAGQueryRequest):
             yield f"data: {json.dumps(err_data)}\n\n"
 
     return StreamingResponse(event_generator(), media_type="text/event-stream")
-
-
-@app.on_event("shutdown")
-async def close_rag_clients():
-    await rag_engine.aclose()
 
 
 class RAGEvaluationRequest(BaseModel):
@@ -352,6 +371,10 @@ async def generate_image(request: ImageRequest):
     except Exception as e:
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=str(e))
+
+
+# The SDK serves /mcp. Keep this mount after the FastAPI routes.
+app.mount("/", mcp_app)
 
 
 # Local development only

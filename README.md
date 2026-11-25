@@ -5,7 +5,7 @@
 [![Frontend](https://img.shields.io/badge/Frontend-React%2018%20%7C%20Vite-61DAFB?style=for-the-badge&logo=react&logoColor=black)](https://react.dev/)
 [![Backend AI](https://img.shields.io/badge/Backend%20AI-FastAPI%20%7C%20RAG-009688?style=for-the-badge&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
 [![Database](https://img.shields.io/badge/Database-Supabase%20PostgreSQL-3ECF8E?style=for-the-badge&logo=supabase&logoColor=white)](https://supabase.com)
-[![LLM Inference](https://img.shields.io/badge/LLM-Groq%20Llama%203.3-F05A28?style=for-the-badge&logo=meta&logoColor=white)](https://groq.com)
+[![LLM Inference](https://img.shields.io/badge/LLM-Groq-F05A28?style=for-the-badge)](https://groq.com)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](https://opensource.org/licenses/MIT)
 
 > **Live Application:** [https://next-chapter-reader.vercel.app](https://next-chapter-reader.vercel.app)
@@ -15,7 +15,9 @@
 ## Live Deployment Links
 
 - Frontend Application: [https://next-chapter-reader.vercel.app](https://next-chapter-reader.vercel.app)
-- Backend AI and RAG Microservice: [https://nextchapter-backend-ai.onrender.com](https://nextchapter-backend-ai.onrender.com)
+- [Open the guest study shelf](https://next-chapter-reader.vercel.app/demo)
+- [FastAPI service health](https://nextchapter-ai-demo.onrender.com/health)
+- [Connect an MCP client](backendAI/STUDY_MCP.md)
 - Database and Cloud Storage: [https://supabase.com](https://supabase.com)
 - GitHub Source Repository: [https://github.com/Mudit-R/NextChapterReader](https://github.com/Mudit-R/NextChapterReader)
 
@@ -39,6 +41,14 @@
 NextChapter is a full-stack digital reading and library management platform designed for seamless book exploration, high-performance in-browser PDF rendering, and AI-powered reading assistance.
 
 Users can browse public-domain classics, customize their library shelves, track reading progress with visual metrics, and interact with an in-book grounded RAG assistant featuring a page-based retrieval filter to reduce spoilers based on the reader's current page.
+
+## Try the study workflow
+
+1. [Open Alice's Adventures in Wonderland](https://next-chapter-reader.vercel.app/demo/read/alice?page=4).
+2. Search for **white rabbit** through page 4. Open the matching page or save the excerpt to your notebook.
+3. Add a note, bookmark the page, or download the notebook as Markdown. Your notebook and progress stay in this browser.
+
+The guest reader and the MCP server share a page-linked retrieval service over **504 pages across three bundled editions**. Load the same evidence from a compatible client using `list_books`, `search_passages`, or `read_page`. [MCP setup and API reference](backendAI/STUDY_MCP.md)
 
 ---
 
@@ -173,10 +183,10 @@ python -m uvicorn main:app --host 0.0.0.0 --port 8001 --reload
 
 ---
 
-The `/reader` chat uses `VITE_AI_SUGGESTION_URL` for its backend (default:
-`http://localhost:8001`). Set it to your deployed AI service URL when building
-for production. Its page filter limits retrieved passages; model-generated text
-can still contain spoilers, especially when a book has not been indexed.
+The development reader uses the local AI API on port 8001. Use
+`VITE_AI_SUGGESTION_URL` for an alternate development chat backend and
+`VITE_STUDY_API_URL` for an alternate study API. Store `GROQ_API_KEY` on the
+backend. The study search and MCP tools run without it.
 
 ## License
 
@@ -198,10 +208,9 @@ reduced-motion support. Rendering failures offer reload and home navigation.
 Local production browser checks verified an unknown URL and return-home flow;
 these checks do not cover authenticated book reading or production deployment.
 
-The PDF.js worker is bundled with the frontend, so the reader does not depend
-on an external worker CDN. A local signed-in check opened a catalog book and
-rendered page 2 after navigation. The assistant interface opened, but the AI
-provider rejected the configured API key, so answer generation remains unverified.
+The PDF.js worker is bundled with the frontend. Page links in the study
+library refer to physical pages of the bundled PDF editions. The signed-in
+assistant uses the server-side Groq integration.
 
 The local reader now reads and writes the connected `user_books.progress` field
 and its `finished` status. A signed-in browser test saved page 2 and restored it

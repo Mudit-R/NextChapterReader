@@ -27,10 +27,10 @@ jobs:
         python -m pip install --upgrade pip
         pip install -r requirements.txt pytest numpy pydantic python-dotenv
 
-    - name: Run RAG Anti-Spoiler, Streaming & Faithfulness Tests
+    - name: Run RAG, Study Library, and MCP Tests
       run: |
         cd backendAI
-        pytest test_rag.py test_streaming.py test_retrieval_evaluation.py test_retrieval_scope.py -v
+        pytest test_rag.py test_streaming.py test_retrieval_evaluation.py test_retrieval_scope.py test_study_tools.py -v
 
   frontend-build:
     name: Frontend Build & Type Validation
@@ -52,8 +52,8 @@ jobs:
         cd frontend
         npm ci
 
-    - name: Test reader citation validation
-      run: node --test frontend/citationEvidence.test.js
+    - name: Test reader citations and notebook storage
+      run: node --test frontend/citationEvidence.test.js frontend/studyNotebook.test.js
 
     - name: Build Production Assets
       run: |

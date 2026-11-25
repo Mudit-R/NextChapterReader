@@ -33,7 +33,7 @@ NextChapter uses a PostgreSQL database on Supabase for authentication, user prof
 
 ## Step 2: Deploy Backend AI and RAG Service (Render)
 
-The backend microservice handles in-book grounded RAG question answering, content moderation, and AI cover generation.
+The backend handles in-book questions, the public study library and MCP server, moderation, and cover generation.
 
 1. Create Web Service:
    - Sign in to [Render](https://render.com).
@@ -45,11 +45,13 @@ The backend microservice handles in-book grounded RAG question answering, conten
    - Runtime: `Python 3`
    - Build Command: `pip install -r requirements.txt`
    - Start Command: `uvicorn main:app --host 0.0.0.0 --port $PORT`
+   - Health Check Path: `/health`
    - Instance Type: Free
 
 3. Set Environment Variables:
    - `GROQ_API_KEY`: Your Groq API key from https://console.groq.com
    - `PYTHON_VERSION`: `3.11.9`
+   - `NEXTCHAPTER_WEB_URL`: The frontend origin used by study citations
 
 4. Click "Deploy Web Service".
 
@@ -72,8 +74,7 @@ The backend microservice handles in-book grounded RAG question answering, conten
    | :--- | :--- |
    | `VITE_SUPABASE_URL` | Your Supabase project URL |
    | `VITE_SUPABASE_ANON_KEY` | Your Supabase anon public key |
-   | `VITE_AI_SUGGESTION_URL` | Your Render backend service URL |
-   | `VITE_GROQ_API_KEY` | Your Groq API key |
+   | `VITE_STUDY_API_URL` | Optional override for the public study service URL |
 
 4. Click "Deploy".
 
