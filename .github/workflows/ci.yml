@@ -30,7 +30,7 @@ jobs:
     - name: Run RAG, Study Library, and MCP Tests
       run: |
         cd backendAI
-        pytest test_rag.py test_streaming.py test_retrieval_evaluation.py test_retrieval_scope.py test_study_tools.py -v
+        pytest test_rag.py test_streaming.py test_retrieval_evaluation.py test_retrieval_scope.py test_study_tools.py test_spoiler_scope.py test_reader_chat.py -v
 
   frontend-build:
     name: Frontend Build & Type Validation
@@ -52,8 +52,8 @@ jobs:
         cd frontend
         npm ci
 
-    - name: Test reader citations and notebook storage
-      run: node --test frontend/citationEvidence.test.js frontend/studyNotebook.test.js
+    - name: Test reader citations, notebook storage, and answer streaming
+      run: node --test frontend/citationEvidence.test.js frontend/studyNotebook.test.js frontend/readSseJson.test.js
 
     - name: Build Production Assets
       run: |

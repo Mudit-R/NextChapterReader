@@ -64,6 +64,8 @@ const ReaderLocal = () => {
   const [cacheStatus, setCacheStatus] = useState(null); // 'cached', 'caching', 'direct', null
   
   const viewerRef = useRef(null);
+  const chatRequestRef = useRef(null);
+  const chatEndRef = useRef(null);
   const recognitionRef = useRef(null);
   const controlsTimeoutRef = useRef(null);
   const headerRef = useRef(null);
@@ -73,6 +75,7 @@ const ReaderLocal = () => {
   const lastSessionTimestampRef = useRef(null);
   const navigationResetTimeoutRef = useRef(null);
   const pdfDocRef = useRef(null);        // pdf.js PDFDocumentProxy
+  const pdfBookIdRef = useRef(null);
   const renderTaskRef = useRef(null);    // current page render task
 
   useEffect(() => {
@@ -1257,9 +1260,7 @@ const ReaderLocal = () => {
               fullPdfUrl = urlData?.publicUrl || `/pdfs/${cleanStoragePath}`;
             }
 
-            if (!fullPdfUrl) {
-              fullPdfUrl = 'https://xrufzgezmqjfwjehqgal.supabase.co/storage/v1/object/public/Book-storage/the-metamorphosis.pdf';
-            }
+            if (!fullPdfUrl) throw new Error('The selected book has no readable PDF URL.');
 
             console.log('📄 Resolved PDF URL:', fullPdfUrl);
 
@@ -1288,26 +1289,29 @@ const ReaderLocal = () => {
             console.log('📖 Loading PDF with pdf.js from:', pdfUrlToUse);
             console.log('Creating pdf.js loading task...');
             
+            const loadPdf = async (url) => {
+              const task = pdfjsLib.getDocument({ url, verbosity: 0 });
+              let timer;
+              try {
+                return await Promise.race([
+                  task.promise,
+                  new Promise((_, reject) => {
+                    timer = setTimeout(() => reject(new Error('PDF load timeout')), 15000);
+                  }),
+                ]);
+              } catch (error) {
+                void task.destroy().catch(() => {});
+                throw error;
+              } finally {
+                clearTimeout(timer);
+              }
+            };
             let pdf;
             try {
-              const loadingTask = pdfjsLib.getDocument({
-                url: pdfUrlToUse,
-                verbosity: 0
-              });
-              
-              const timeoutPromise = new Promise((_, reject) => 
-                setTimeout(() => reject(new Error('PDF load timeout')), 15000)
-              );
-              
-              pdf = await Promise.race([loadingTask.promise, timeoutPromise]);
+              pdf = await loadPdf(pdfUrlToUse);
             } catch (primaryErr) {
-              console.warn('⚠️ Primary PDF failed, falling back to local static PDF:', primaryErr);
-              const fallbackUrl = '/pdfs/the-metamorphosis.pdf';
-              const fallbackTask = pdfjsLib.getDocument({
-                url: fallbackUrl,
-                verbosity: 0
-              });
-              pdf = await fallbackTask.promise;
+              if (pdfUrlToUse === fullPdfUrl) throw primaryErr;
+              pdf = await loadPdf(fullPdfUrl);
             }
             
             console.log('✅ PDF loaded successfully, pages:', pdf.numPages);
@@ -1335,9 +1339,10 @@ const ReaderLocal = () => {
             }
             
             pdfDocRef.current = pdf;
+            pdfBookIdRef.current = bookId;
             setTotalPages(pdf.numPages || 0);
 
-            const initialPage = Math.max(1, savedPage);
+            const initialPage = Math.min(pdf.numPages, Math.max(1, savedPage));
             setCurrentPage(initialPage);
             lastScrollPageRef.current = initialPage;
 
@@ -1398,13 +1403,7 @@ const ReaderLocal = () => {
         console.error('Failed to load book:', e);
         setError(e.message);
         setBookTitle('Failed to load book');
-        if (viewerRef.current) {
-          viewerRef.current.innerHTML = `<div class="empty" style="padding: 40px; text-align: center;">
-            <h3>Error Loading Book</h3>
-            <p>${e.message}</p>
-            <p style="font-size: 12px; color: #666; margin-top: 10px;">Book ID: ${bookId}</p>
-          </div>`;
-        }
+        if (viewerRef.current) viewerRef.current.textContent = '';
       } finally {
         setLoading(false);
         loadingRef.current = false;
@@ -1614,7 +1613,7 @@ const ReaderLocal = () => {
           .filter(Boolean)
           .join(' ');
         if (transcript) {
-          setChatbotInput((current) => [current.trim(), transcript].filter(Boolean).join(' '));
+          setChatbotInput((current) => [current.trim(), transcript].filter(Boolean).join(' ').slice(0, 1000));
           setVoiceNotice('Voice question added. Review it, then press Send.');
         }
       };
@@ -1672,106 +1671,115 @@ const ReaderLocal = () => {
     }
   }, [chatbotOpen]);
 
-  const handleChatSend = async () => {
-    if (!chatbotInput.trim() || isSendingMessage) return;
-    
-    const userMessage = chatbotInput.trim();
+  useEffect(() => {
+    setMessages([]);
     setChatbotInput('');
-    setMessages(prev => [...prev, { role: 'user', text: userMessage }]);
+    setIsSendingMessage(false);
+    return () => {
+      chatRequestRef.current?.abort();
+      chatRequestRef.current = null;
+    };
+  }, [bookId]);
+
+  const messageCount = messages.length;
+  useEffect(() => {
+    if (chatbotOpen) chatEndRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [messageCount, isSendingMessage, chatbotOpen]);
+
+  const handleChatSend = async (question = chatbotInput, retryId = null) => {
+    const userMessage = question.trim();
+    const pdf = pdfDocRef.current;
+    if (!userMessage || chatRequestRef.current || loading || error || !pdf || pdfBookIdRef.current !== bookId) return;
+
+    const controller = new AbortController();
+    const streamId = retryId || crypto.randomUUID();
+    const answerPage = currentPage;
+    const pending = {
+      id: streamId,
+      role: 'ai',
+      text: 'Searching the book…',
+      question: userMessage,
+      answerPage,
+      answerBookId: bookId,
+      isStreaming: true,
+    };
+    const updateAnswer = (patch) => {
+      if (chatRequestRef.current !== controller) return;
+      setMessages(prev => prev.map(msg => msg.id === streamId ? { ...msg, ...patch } : msg));
+    };
+
+    chatRequestRef.current = controller;
+    if (!retryId) setChatbotInput('');
+    setVoiceNotice('');
     setIsSendingMessage(true);
-    
-    setMessages(prev => [...prev, { role: 'loading', text: 'Searching the book through your current page…' }]);
-    
+    setMessages(prev => retryId
+      ? prev.map(msg => msg.id === retryId ? pending : msg)
+      : [...prev, { id: `${streamId}-question`, role: 'user', text: userMessage }, pending]);
+
+    const deadline = setTimeout(() => controller.abort(new Error('The reading assistant took too long. Try again.')), 90000);
+    let failureText = 'The answer was interrupted. Try again.';
     try {
       const backendUrl = (import.meta.env.PROD
         ? 'https://nextchapter-ai-demo.onrender.com'
-        : import.meta.env.VITE_AI_SUGGESTION_URL || 'http://localhost:8001').replace(/\/$/, '');
-      const pageText = viewerRef.current?.querySelector('#text-layer')?.textContent?.replace(/\s+/g, ' ').trim().slice(0, 8000) || '';
+        : import.meta.env.VITE_AI_SUGGESTION_URL || 'http://127.0.0.1:8001').replace(/\/+$/, '');
+      const pageText = await pdf.getPage(answerPage)
+        .then(page => page.getTextContent())
+        .then(content => content.items.map(item => item.str || '').join(' ').replace(/\s+/g, ' ').trim().slice(0, 8000))
+        .catch(() => '');
       const response = await fetch(`${backendUrl}/api/chat/stream`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
         body: JSON.stringify({
           message: userMessage,
-          book_id: bookId ? String(bookId) : undefined,
+          book_id: bookId || undefined,
           book_title: bookTitle,
-          current_page: currentPage,
-          total_pages: totalPages,
+          current_page: answerPage,
+          total_pages: pdf.numPages,
           current_page_text: pageText,
-          enable_anti_spoiler: true
-        })
+        }),
       });
-      
-      // Remove loading message
-      setMessages(prev => prev.filter(msg => msg.role !== 'loading'));
-      
       if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        throw new Error(errorData.detail || `AI service error (${response.status})`);
+        failureText = response.status === 429
+          ? 'Too many questions at once. Wait a moment and try again.'
+          : 'The reading assistant is temporarily unavailable. Try again.';
+        throw new Error(failureText);
       }
 
-      const streamId = `reader-answer-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       let answerText = '';
-      let responseMetadata = {};
-      setMessages(prev => [...prev.filter((msg) => msg.role !== 'loading'), {
-        id: streamId,
-        role: 'ai',
-        text: '',
-        citations: [],
-        answerBookId: bookId,
-        retrievalMethod: 'hybrid_dense_sparse_rag_with_reranking',
-        isStreaming: true,
-      }]);
-
+      let completion;
       await readSseJson(response, (event) => {
         if (event.type === 'token') {
           answerText += event.content || '';
-          setMessages(prev => prev.map((msg) => msg.id === streamId ? { ...msg, text: answerText } : msg));
-        } else if (event.type === 'done') {
-          responseMetadata = event;
-          setMessages(prev => prev.map((msg) => msg.id === streamId ? {
-            ...msg,
-            isStreaming: false,
-            citations: event.citations || [],
-            retrievalMethod: event.retrieval_method || msg.retrievalMethod,
-            escalated: event.escalated === true,
-          } : msg));
-        } else if (event.type === 'escalation') {
-          setVoiceNotice(`Spoiler guard: ${event.reason}`);
+          updateAnswer({ text: answerText });
         } else if (event.type === 'error') {
-          throw new Error(event.error || 'The reading assistant could not complete this request.');
+          throw new Error('The reading service stopped generating.');
+        } else if (event.type === 'done') {
+          completion = event;
+          return false;
         }
       });
-      if (!answerText) {
-        setMessages(prev => prev.map((msg) => msg.id === streamId ? {
-          ...msg,
-          isStreaming: false,
-          text: responseMetadata.escalated
-            ? 'The assistant declined that out-of-scope request.'
-            : 'Sorry, I could not generate a response.',
-        } : msg));
+      if (!completion || completion.stream_error || !answerText.trim()) {
+        throw new Error('The reading response did not complete.');
       }
-    } catch (error) {
-      // Remove loading message
-      setMessages(prev => prev.filter(msg => msg.role !== 'loading'));
-      
-      console.error('Chat error:', error);
-      
-      let errorMessage = 'An error occurred. Please try again.';
-      if (error.message.includes('Failed to fetch') || error.message.includes('Load failed')) {
-        errorMessage = 'The AI service is unavailable. Please try again in a moment.';
-      } else if (error.message.includes('429')) {
-        errorMessage = 'Rate limit exceeded. Please wait a moment and try again.';
-      } else if (error.message.includes('401') || error.message.includes('403')) {
-        errorMessage = 'The AI service rejected its server credentials. Please contact support.';
-      } else if (error.message) {
-        errorMessage = error.message;
-      }
-      
-      setMessages(prev => [...prev, { role: 'ai', text: `❌ ${errorMessage}` }]);
+      updateAnswer({
+        text: answerText,
+        isStreaming: false,
+        citations: completion.citations || [],
+        retrievalMethod: completion.retrieval_method,
+        escalated: completion.escalated === true,
+      });
+    } catch {
+      const text = controller.signal.aborted
+        ? controller.signal.reason?.message || 'Answer stopped.'
+        : failureText;
+      updateAnswer({ text, isStreaming: false, failed: true });
     } finally {
-      setIsSendingMessage(false);
+      clearTimeout(deadline);
+      if (chatRequestRef.current === controller) {
+        chatRequestRef.current = null;
+        setIsSendingMessage(false);
+      }
     }
   };
 
@@ -2585,15 +2593,26 @@ const ReaderLocal = () => {
             )}
             {messages.map((msg, idx) => (
               <div 
-                key={msg.id || idx} 
+                key={msg.id}
                 className={`p-3 rounded text-xs ${
                   msg.role === 'user' 
                     ? 'bg-dark-gray dark:bg-white text-white dark:text-dark-gray ml-auto max-w-[85%]' 
                     : 'bg-dark-gray/5 dark:bg-white/5 border border-dark-gray/30 dark:border-white/30 text-dark-gray dark:text-white max-w-[85%]'
                 }`}
               >
+                {msg.role === 'ai' && <div className="mb-1 text-[10px] opacity-70">Through page {msg.answerPage}</div>}
                 <div className="whitespace-pre-wrap">{msg.text}{msg.isStreaming && <span className="ml-1 animate-pulse" aria-label="Answer is streaming">▍</span>}</div>
-                {msg.role === 'ai' && msg.text && !msg.isStreaming && (
+                {msg.failed && (
+                  <button
+                    type="button"
+                    className="mt-2 rounded border border-dark-gray/20 px-2 py-1 text-[10px] disabled:opacity-40 dark:border-white/20"
+                    onClick={() => handleChatSend(msg.question, msg.id)}
+                    disabled={isSendingMessage || loading || Boolean(error)}
+                  >
+                    Ask again through page {currentPage}
+                  </button>
+                )}
+                {msg.role === 'ai' && msg.text && !msg.failed && !msg.isStreaming && (
                   <button
                     type="button"
                     className="mt-2 inline-flex items-center gap-1 rounded border border-dark-gray/20 dark:border-white/20 px-2 py-1 text-[10px] hover:bg-dark-gray/5 dark:hover:bg-white/10"
@@ -2604,7 +2623,7 @@ const ReaderLocal = () => {
                     {speakingMessageIndex === idx ? 'Stop' : 'Listen'}
                   </button>
                 )}
-                {msg.role === 'ai' && msg.answerBookId === bookId && (
+                {msg.role === 'ai' && !msg.failed && !msg.isStreaming && !msg.escalated && msg.answerBookId === bookId && (
                   <CitationEvidence
                     citations={msg.citations}
                     bookId={bookId}
@@ -2615,6 +2634,7 @@ const ReaderLocal = () => {
                 )}
               </div>
             ))}
+            <div ref={chatEndRef} />
           </div>
           <div className="p-4 border-t border-dark-gray/10 dark:border-white/10">
             <div className="flex gap-2">
@@ -2623,13 +2643,15 @@ const ReaderLocal = () => {
                 className="flex-1 bg-transparent border border-dark-gray/30 dark:border-white/30 px-3 py-2 text-xs text-dark-gray dark:text-white placeholder-dark-gray/40 dark:placeholder-white/40 focus:outline-none focus:border-dark-gray dark:focus:border-white transition-colors"
                 value={chatbotInput}
                 onChange={(e) => setChatbotInput(e.target.value)}
-                onKeyPress={(e) => {
-                  if (e.key === 'Enter' && !e.shiftKey) {
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
                     e.preventDefault();
                     handleChatSend();
                   }
                 }}
                 placeholder="Ask about the book..."
+                aria-label="Ask about the book"
+                maxLength={1000}
               />
               <button
                 type="button"
@@ -2642,12 +2664,15 @@ const ReaderLocal = () => {
               >
                 <Mic size={15} />
               </button>
-              <button 
+              <button
+                type="button"
                 className="bg-dark-gray dark:bg-white text-white dark:text-dark-gray border border-dark-gray dark:border-white px-4 py-2 text-[10px] font-medium uppercase tracking-widest hover:opacity-80 transition-opacity disabled:opacity-40 disabled:cursor-not-allowed"
-                onClick={handleChatSend}
-                disabled={!chatbotInput.trim() || isSendingMessage}
+                onClick={() => isSendingMessage
+                  ? chatRequestRef.current?.abort(new Error('Answer stopped.'))
+                  : handleChatSend()}
+                disabled={!isSendingMessage && (!chatbotInput.trim() || loading || Boolean(error))}
               >
-                {isSendingMessage ? 'Sending...' : 'Send'}
+                {isSendingMessage ? 'Stop' : 'Send'}
               </button>
             </div>
           </div>

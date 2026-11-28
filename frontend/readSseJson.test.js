@@ -34,3 +34,20 @@ test('readSseJson surfaces malformed server events clearly', async () => {
     /invalid streamed event/i,
   );
 });
+
+test('readSseJson cancels the connection after the application completion event', async () => {
+  const received = [];
+  let cancelled = false;
+  const response = new Response(new ReadableStream({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode('data: {"type":"done"}\n\n'));
+    },
+    cancel() { cancelled = true; },
+  }));
+  await readSseJson(response, (event) => {
+    received.push(event.type);
+    return false;
+  });
+  assert.deepEqual(received, ['done']);
+  assert.equal(cancelled, true);
+});

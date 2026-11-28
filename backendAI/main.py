@@ -2,7 +2,7 @@ import asyncio
 import os
 import sys
 import traceback
-from contextlib import asynccontextmanager
+from contextlib import aclosing, asynccontextmanager
 from typing import Optional, List
 
 if hasattr(sys.stdout, 'reconfigure'):
@@ -93,7 +93,7 @@ class ModerationResult(BaseModel):
 
 
 class ChatRequest(BaseModel):
-    message: str
+    message: str = Field(min_length=1, max_length=1000)
     book_id: Optional[BookId] = None
     book_title: str = ""
     current_page: int = Field(default=1, ge=1)
@@ -231,8 +231,6 @@ async def chat(request: ChatRequest):
     retrieval with page citations. Guarded requests require in-scope evidence.
     """
     try:
-        print(f"Received chat request: {request.message[:60]}... | Book: {request.book_title} | Page: {request.current_page}")
-
         escalation = future_scope_escalation(
             request.message, request.current_page, request.total_pages
         )
@@ -312,9 +310,10 @@ async def chat_stream(request: ChatRequest):
         try:
             # Retrieval and reranking happen inside stream_query before model
             # generation; this endpoint does not ask the model to call a tool.
-            async for event in rag_engine.stream_query(rag_req):
-                completed = completed or event.get("type") == "done"
-                yield f"data: {json.dumps(event)}\n\n"
+            async with aclosing(rag_engine.stream_query(rag_req)) as events:
+                async for event in events:
+                    completed = completed or event.get("type") == "done"
+                    yield f"data: {json.dumps(event)}\n\n"
         except Exception:
             # Do not leak backend/provider exception text to the reader.
             yield f"data: {json.dumps({'type': 'error', 'error': 'The reading assistant could not complete this request.'})}\n\n"

@@ -132,6 +132,23 @@ class RetrievalScopeTests(unittest.TestCase):
             [("reader-copy", 2, "reader_page")],
         )
 
+    def test_provider_failure_returns_passages_without_provider_error_text(self):
+        sync_create, async_create = self.enable_fake_providers()
+        sync_create.side_effect = RuntimeError("private provider detail")
+        async_create.side_effect = RuntimeError("private provider detail")
+        request = RAGQueryRequest(
+            message="weather dial", book_id="atlas-a", current_page=1,
+        )
+
+        sync = self.engine.query(request)
+        events = asyncio.run(collect_stream(self.engine, request))
+        self.assertEqual(sync.retrieval_method, "extractive_evidence_fallback")
+        self.assertIn("brass weather dial", sync.response)
+        self.assertNotIn("private provider detail", sync.response)
+        self.assertEqual([event["type"] for event in events], ["token", "done"])
+        self.assertEqual(events[0]["content"], sync.response)
+        self.assertEqual(events[1]["citations"], [item.model_dump() for item in sync.citations])
+
     def test_guard_opt_out_restores_later_pages_for_the_same_book(self):
         response = self.engine.query(RAGQueryRequest(
             message="winter compass", book_id="atlas-a", current_page=1,

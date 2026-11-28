@@ -343,35 +343,32 @@ STRICT INSTRUCTIONS:
             )
 
         # 4. Generate answer via Groq LLM
+        if not self.groq_client:
+            return self._evidence_only_response(citations, spoiler_guard_active, query_started_at, retrieval_ms)
         model_name = self._resolve_groq_model()
         ai_response = ""
         usage = None
-        model_ms = 0.0
 
-        if self.groq_client:
-            try:
-                model_started_at = time.perf_counter()
-                response = self.groq_client.chat.completions.create(
-                    model=model_name,
-                    messages=[
-                        {"role": "system", "content": system_prompt},
-                        {"role": "user", "content": req.message}
-                    ],
-                    temperature=0.3,
-                    max_tokens=600
-                )
-                usage = self.usage_tracker.record(getattr(response, "usage", None), model_name, source="rag_query")
-                raw_text = response.choices[0].message.content or ""
-                ai_response = self._clean_response_text(raw_text)
-            except Exception as e:
-                print(f"Error calling Groq API: {e}")
-                ai_response = f"Grounded Context Found ({len(citations)} passages on pages {', '.join(str(c.page_number) for c in citations)}). Note: LLM synthesis encountered an API issue ({str(e)})."
-            finally:
-                model_ms = (time.perf_counter() - model_started_at) * 1000
-        else:
-            # Local synthesis when Groq API key is not configured
-            top_passages_summary = "\n\n".join([f"• Page {c.page_number}: \"{c.text_excerpt}\"" for c in citations[:3]])
-            ai_response = f"Based on retrieved passages from the book (Pages {', '.join(str(c.page_number) for c in citations)}):\n\n{top_passages_summary}"
+        model_started_at = time.perf_counter()
+        try:
+            response = self.groq_client.chat.completions.create(
+                model=model_name,
+                messages=[
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": req.message},
+                ],
+                temperature=0.3,
+                max_tokens=600,
+            )
+            usage = self.usage_tracker.record(getattr(response, "usage", None), model_name, source="rag_query")
+            ai_response = self._clean_response_text(response.choices[0].message.content or "")
+        except Exception as exc:
+            print(f"Groq answer generation failed: {type(exc).__name__}")
+        model_ms = (time.perf_counter() - model_started_at) * 1000
+        if not ai_response.strip():
+            return self._evidence_only_response(
+                citations, spoiler_guard_active, query_started_at, retrieval_ms, model_ms,
+            )
 
         result = RAGQueryResponse(
             response=ai_response,
@@ -387,6 +384,24 @@ STRICT INSTRUCTIONS:
             retrieval_ms=retrieval_ms,
             model_ms=model_ms,
         )
+
+    def _evidence_only_response(
+        self, citations, spoiler_guard_active, query_started_at, retrieval_ms, model_ms=0.0,
+    ) -> RAGQueryResponse:
+        passages = citations[:3]
+        excerpts = "\n\n".join(f"[Page {item.page_number}] {item.text_excerpt}" for item in passages)
+        response = (
+            f"The assistant couldn’t generate an answer. Here are the closest passages:\n\n{excerpts}"
+            if passages else "The assistant couldn’t generate an answer. Please try again."
+        )
+        result = RAGQueryResponse(
+            response=response,
+            citations=passages,
+            spoiler_guard_active=spoiler_guard_active,
+            retrieval_method="extractive_evidence_fallback" if passages else "insufficient_evidence",
+            model_used="none",
+        )
+        return self._finish_query(result, query_started_at, retrieval_ms, model_ms)
 
     @staticmethod
     def _stream_finished_answer(result: RAGQueryResponse):
@@ -442,6 +457,7 @@ Answer concisely about the book's general themes, characters, or reading compreh
         emitted_tokens = 0
         text_filter = _ReasoningTagFilter()
         stream_error = False
+        stream = None
 
         try:
             stream = await client.chat.completions.create(
@@ -493,24 +509,24 @@ Answer concisely about the book's general themes, characters, or reading compreh
                     "content": trailing_content,
                     "index": emitted_tokens,
                 }
-        except Exception:
+        except Exception as exc:
+            print(f"Groq stream failed: {type(exc).__name__}")
             stream_error = True
-            if emitted_tokens == 0:
-                fallback_text = (
-                    f"Grounded context found in {len(citations)} passages. "
-                    "Model generation failed."
-                )
-                if first_token_ms is None:
-                    first_token_ms = (time.perf_counter() - model_started_at) * 1000
-                yield {
-                    "type": "token",
-                    "content": fallback_text,
-                    "index": emitted_tokens,
-                }
-                emitted_tokens += 1
-            yield {"type": "error", "error": "Model generation failed."}
+        finally:
+            if stream is not None and hasattr(stream, "close"):
+                await stream.close()
 
         model_ms = (time.perf_counter() - model_started_at) * 1000
+        if first_token_ms is None:
+            result = self._evidence_only_response(
+                citations, spoiler_guard_active, query_started_at, retrieval_ms, model_ms,
+            )
+            for event in self._stream_finished_answer(result):
+                yield event
+            return
+        if stream_error:
+            yield {"type": "error", "error": "Model generation failed."}
+
         timings_ms = {
             "retrieval_ms": round(max(0.0, retrieval_ms), 3),
             "model_ms": round(max(0.0, model_ms), 3),
