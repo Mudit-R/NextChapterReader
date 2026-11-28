@@ -30,6 +30,7 @@ from rag.evaluator import RAGEvaluator
 from study_library import get_study_library
 from study_mcp import mcp, streamable_http_app
 from study_routes import router as study_router
+from spoiler_scope import escalation_text, future_scope_escalation
 
 # Load environment variables
 load_dotenv()
@@ -232,6 +233,18 @@ async def chat(request: ChatRequest):
     try:
         print(f"Received chat request: {request.message[:60]}... | Book: {request.book_title} | Page: {request.current_page}")
 
+        escalation = future_scope_escalation(
+            request.message, request.current_page, request.total_pages
+        )
+        if escalation:
+            return ChatResponse(
+                response=escalation_text(
+                    request.book_title, request.current_page, escalation.requested_page
+                ),
+                spoiler_guard_active=True,
+                retrieval_method="spoiler_scope_escalation",
+            )
+
         rag_req = RAGQueryRequest(
             message=request.message,
             book_id=request.book_id,
@@ -239,7 +252,9 @@ async def chat(request: ChatRequest):
             current_page=request.current_page,
             total_pages=request.total_pages,
             current_page_text=request.current_page_text,
-            enable_anti_spoiler=request.enable_anti_spoiler,
+            # The signed-in reader must not be able to disable the server-side
+            # page filter by changing a browser request.
+            enable_anti_spoiler=True,
             top_k=4
         )
 
@@ -258,6 +273,59 @@ async def chat(request: ChatRequest):
         print(f"Error in chat endpoint: {type(e).__name__}: {str(e)}")
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/chat/stream")
+async def chat_stream(request: ChatRequest):
+    """Stream page-scoped reader answers as server-sent events.
+
+    The existing backend hybrid retrieval/reranking pipeline supplies evidence
+    before streaming model generation. Retrieval has a hard
+    ``page_number <= current_page`` filter, and explicit requests for future
+    pages are refused before any model call.
+    """
+    rag_req = RAGQueryRequest(
+        message=request.message,
+        book_id=request.book_id,
+        book_title=request.book_title,
+        current_page=request.current_page,
+        total_pages=request.total_pages,
+        current_page_text=request.current_page_text,
+        enable_anti_spoiler=True,
+        top_k=4,
+    )
+
+    async def event_generator():
+        escalation = future_scope_escalation(
+            request.message, request.current_page, request.total_pages
+        )
+        if escalation:
+            answer = escalation_text(
+                request.book_title, request.current_page, escalation.requested_page
+            )
+            yield f"data: {json.dumps({'type': 'escalation', 'reason': escalation.reason, 'current_page': request.current_page, 'requested_page': escalation.requested_page})}\n\n"
+            yield f"data: {json.dumps({'type': 'token', 'content': answer, 'index': 0})}\n\n"
+            yield f"data: {json.dumps({'type': 'done', 'citations': [], 'spoiler_guard_active': True, 'retrieval_method': 'spoiler_scope_escalation', 'escalated': True})}\n\n"
+            return
+
+        completed = False
+        try:
+            # Retrieval and reranking happen inside stream_query before model
+            # generation; this endpoint does not ask the model to call a tool.
+            async for event in rag_engine.stream_query(rag_req):
+                completed = completed or event.get("type") == "done"
+                yield f"data: {json.dumps(event)}\n\n"
+        except Exception:
+            # Do not leak backend/provider exception text to the reader.
+            yield f"data: {json.dumps({'type': 'error', 'error': 'The reading assistant could not complete this request.'})}\n\n"
+        if not completed:
+            yield f"data: {json.dumps({'type': 'done', 'citations': [], 'spoiler_guard_active': True, 'retrieval_method': 'stream_incomplete', 'stream_error': True})}\n\n"
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 # ==========================================

@@ -2,12 +2,13 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useTheme } from '../contexts/ThemeContext';
 import { useAuth } from '../contexts/AuthContext';
-import { ArrowLeft, ArrowRight, Moon, Sun, ZoomIn, ZoomOut, RotateCcw, MessageSquare, Image as ImageIcon, X, Menu } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Moon, Sun, ZoomIn, ZoomOut, RotateCcw, MessageSquare, Image as ImageIcon, X, Menu, Mic, Volume2, VolumeX } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient';
 import { transformBookCoverUrls } from '../lib/bookUtils';
 import { getCachedPdfUrl, cacheBookMetadata } from '../lib/pdfCache';
 import PdfCacheManager from './PdfCacheManager';
 import CitationEvidence from './CitationEvidence';
+import { readSseJson } from '../lib/readSseJson';
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 
@@ -37,6 +38,9 @@ const ReaderLocal = () => {
   const [messages, setMessages] = useState([]);
   const [chatbotInput, setChatbotInput] = useState('');
   const [isSendingMessage, setIsSendingMessage] = useState(false);
+  const [isListening, setIsListening] = useState(false);
+  const [voiceNotice, setVoiceNotice] = useState('');
+  const [speakingMessageIndex, setSpeakingMessageIndex] = useState(null);
   const [imagePrompt, setImagePrompt] = useState('');
   const [imageGenResult, setImageGenResult] = useState(null);
   const [imageSize, setImageSize] = useState('1024x1024');
@@ -60,6 +64,7 @@ const ReaderLocal = () => {
   const [cacheStatus, setCacheStatus] = useState(null); // 'cached', 'caching', 'direct', null
   
   const viewerRef = useRef(null);
+  const recognitionRef = useRef(null);
   const controlsTimeoutRef = useRef(null);
   const headerRef = useRef(null);
   const lastScrollPageRef = useRef(1);
@@ -1579,6 +1584,94 @@ const ReaderLocal = () => {
     }
   }, [imageGenResult]);
 
+  const startVoiceInput = () => {
+    const Recognition = typeof window !== 'undefined'
+      ? (window.SpeechRecognition || window.webkitSpeechRecognition)
+      : null;
+    if (!Recognition) {
+      setVoiceNotice('Voice input is not available in this browser. You can type your question instead.');
+      return;
+    }
+    if (isListening) {
+      recognitionRef.current?.stop();
+      setIsListening(false);
+      return;
+    }
+
+    try {
+      const recognition = new Recognition();
+      recognition.lang = navigator.language || 'en-US';
+      recognition.continuous = false;
+      recognition.interimResults = false;
+      recognition.onstart = () => {
+        setIsListening(true);
+        setVoiceNotice('Listening… speak your question.');
+      };
+      recognition.onresult = (event) => {
+        const transcript = Array.from(event.results || [])
+          .filter((result) => result.isFinal)
+          .map((result) => result[0]?.transcript?.trim())
+          .filter(Boolean)
+          .join(' ');
+        if (transcript) {
+          setChatbotInput((current) => [current.trim(), transcript].filter(Boolean).join(' '));
+          setVoiceNotice('Voice question added. Review it, then press Send.');
+        }
+      };
+      recognition.onerror = (event) => {
+        const message = event.error === 'not-allowed'
+          ? 'Microphone access was blocked. Allow it in your browser settings or type your question.'
+          : event.error === 'no-speech'
+            ? 'No speech was detected. Try again or type your question.'
+            : 'Voice input stopped. You can retry or type your question.';
+        setVoiceNotice(message);
+        setIsListening(false);
+      };
+      recognition.onend = () => setIsListening(false);
+      recognitionRef.current = recognition;
+      recognition.start();
+    } catch (error) {
+      setIsListening(false);
+      setVoiceNotice(error?.message || 'Could not start voice input. You can type your question.');
+    }
+  };
+
+  const speakAnswer = (text, messageIndex) => {
+    if (typeof window === 'undefined' || !window.speechSynthesis || typeof window.SpeechSynthesisUtterance !== 'function') {
+      setVoiceNotice('Spoken answers are not available in this browser.');
+      return;
+    }
+    if (speakingMessageIndex === messageIndex && window.speechSynthesis.speaking) {
+      window.speechSynthesis.cancel();
+      setSpeakingMessageIndex(null);
+      return;
+    }
+    window.speechSynthesis.cancel();
+    const utterance = new window.SpeechSynthesisUtterance(text);
+    utterance.lang = navigator.language || 'en-US';
+    utterance.onend = () => setSpeakingMessageIndex(null);
+    utterance.onerror = () => {
+      setSpeakingMessageIndex(null);
+      setVoiceNotice('The browser could not play this answer aloud.');
+    };
+    setSpeakingMessageIndex(messageIndex);
+    window.speechSynthesis.speak(utterance);
+  };
+
+  useEffect(() => () => {
+    recognitionRef.current?.stop();
+    if (typeof window !== 'undefined') window.speechSynthesis?.cancel();
+  }, []);
+
+  useEffect(() => {
+    if (!chatbotOpen) {
+      recognitionRef.current?.stop();
+      setIsListening(false);
+      if (typeof window !== 'undefined') window.speechSynthesis?.cancel();
+      setSpeakingMessageIndex(null);
+    }
+  }, [chatbotOpen]);
+
   const handleChatSend = async () => {
     if (!chatbotInput.trim() || isSendingMessage) return;
     
@@ -1587,14 +1680,14 @@ const ReaderLocal = () => {
     setMessages(prev => [...prev, { role: 'user', text: userMessage }]);
     setIsSendingMessage(true);
     
-    setMessages(prev => [...prev, { role: 'loading', text: 'Thinking...' }]);
+    setMessages(prev => [...prev, { role: 'loading', text: 'Searching the book through your current page…' }]);
     
     try {
       const backendUrl = (import.meta.env.PROD
         ? 'https://nextchapter-ai-demo.onrender.com'
         : import.meta.env.VITE_AI_SUGGESTION_URL || 'http://localhost:8001').replace(/\/$/, '');
       const pageText = viewerRef.current?.querySelector('#text-layer')?.textContent?.replace(/\s+/g, ' ').trim().slice(0, 8000) || '';
-      const response = await fetch(`${backendUrl}/api/chat`, {
+      const response = await fetch(`${backendUrl}/api/chat/stream`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json'
@@ -1617,15 +1710,48 @@ const ReaderLocal = () => {
         const errorData = await response.json().catch(() => ({}));
         throw new Error(errorData.detail || `AI service error (${response.status})`);
       }
-      
-      const data = await response.json();
-      setMessages(prev => [...prev, {
+
+      const streamId = `reader-answer-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      let answerText = '';
+      let responseMetadata = {};
+      setMessages(prev => [...prev.filter((msg) => msg.role !== 'loading'), {
+        id: streamId,
         role: 'ai',
-        text: data.response || 'Sorry, I could not generate a response.',
-        citations: data.citations,
+        text: '',
+        citations: [],
         answerBookId: bookId,
-        retrievalMethod: data.retrieval_method,
+        retrievalMethod: 'hybrid_dense_sparse_rag_with_reranking',
+        isStreaming: true,
       }]);
+
+      await readSseJson(response, (event) => {
+        if (event.type === 'token') {
+          answerText += event.content || '';
+          setMessages(prev => prev.map((msg) => msg.id === streamId ? { ...msg, text: answerText } : msg));
+        } else if (event.type === 'done') {
+          responseMetadata = event;
+          setMessages(prev => prev.map((msg) => msg.id === streamId ? {
+            ...msg,
+            isStreaming: false,
+            citations: event.citations || [],
+            retrievalMethod: event.retrieval_method || msg.retrievalMethod,
+            escalated: event.escalated === true,
+          } : msg));
+        } else if (event.type === 'escalation') {
+          setVoiceNotice(`Spoiler guard: ${event.reason}`);
+        } else if (event.type === 'error') {
+          throw new Error(event.error || 'The reading assistant could not complete this request.');
+        }
+      });
+      if (!answerText) {
+        setMessages(prev => prev.map((msg) => msg.id === streamId ? {
+          ...msg,
+          isStreaming: false,
+          text: responseMetadata.escalated
+            ? 'The assistant declined that out-of-scope request.'
+            : 'Sorry, I could not generate a response.',
+        } : msg));
+      }
     } catch (error) {
       // Remove loading message
       setMessages(prev => prev.filter(msg => msg.role !== 'loading'));
@@ -2401,6 +2527,14 @@ const ReaderLocal = () => {
             <div className="text-[10px] text-dark-gray/70 dark:text-white/70">
               {bookTitle} - Page {currentPage}{totalPages > 0 ? ` of ${totalPages}` : ''}
             </div>
+            <div className="mt-1 text-[10px] text-dark-gray/60 dark:text-white/60">
+              Answers search passages through page {currentPage}. Check citations against the book; generated answers can still be mistaken.
+            </div>
+            {voiceNotice && (
+              <div className="mt-2 text-[10px] leading-relaxed text-dark-gray/70 dark:text-white/70" role="status" aria-live="polite">
+                {voiceNotice}
+              </div>
+            )}
           </div>
           <div className="flex-1 overflow-y-auto p-4 space-y-4">
             {messages.length === 0 && (
@@ -2451,14 +2585,25 @@ const ReaderLocal = () => {
             )}
             {messages.map((msg, idx) => (
               <div 
-                key={idx} 
+                key={msg.id || idx} 
                 className={`p-3 rounded text-xs ${
                   msg.role === 'user' 
                     ? 'bg-dark-gray dark:bg-white text-white dark:text-dark-gray ml-auto max-w-[85%]' 
                     : 'bg-dark-gray/5 dark:bg-white/5 border border-dark-gray/30 dark:border-white/30 text-dark-gray dark:text-white max-w-[85%]'
                 }`}
               >
-                <div>{msg.text}</div>
+                <div className="whitespace-pre-wrap">{msg.text}{msg.isStreaming && <span className="ml-1 animate-pulse" aria-label="Answer is streaming">▍</span>}</div>
+                {msg.role === 'ai' && msg.text && !msg.isStreaming && (
+                  <button
+                    type="button"
+                    className="mt-2 inline-flex items-center gap-1 rounded border border-dark-gray/20 dark:border-white/20 px-2 py-1 text-[10px] hover:bg-dark-gray/5 dark:hover:bg-white/10"
+                    onClick={() => speakAnswer(msg.text, idx)}
+                    aria-label={speakingMessageIndex === idx ? 'Stop spoken answer' : 'Read answer aloud'}
+                  >
+                    {speakingMessageIndex === idx ? <VolumeX size={13} /> : <Volume2 size={13} />}
+                    {speakingMessageIndex === idx ? 'Stop' : 'Listen'}
+                  </button>
+                )}
                 {msg.role === 'ai' && msg.answerBookId === bookId && (
                   <CitationEvidence
                     citations={msg.citations}
@@ -2486,6 +2631,17 @@ const ReaderLocal = () => {
                 }}
                 placeholder="Ask about the book..."
               />
+              <button
+                type="button"
+                className={`inline-flex items-center justify-center border px-3 py-2 text-[10px] transition-colors disabled:opacity-40 ${isListening ? 'border-red-500 bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-200' : 'border-dark-gray/30 dark:border-white/30 text-dark-gray dark:text-white hover:bg-dark-gray/5 dark:hover:bg-white/10'}`}
+                onClick={startVoiceInput}
+                disabled={isSendingMessage}
+                aria-pressed={isListening}
+                aria-label={isListening ? 'Stop voice input' : 'Ask a question using voice'}
+                title={isListening ? 'Stop listening' : 'Ask with voice'}
+              >
+                <Mic size={15} />
+              </button>
               <button 
                 className="bg-dark-gray dark:bg-white text-white dark:text-dark-gray border border-dark-gray dark:border-white px-4 py-2 text-[10px] font-medium uppercase tracking-widest hover:opacity-80 transition-opacity disabled:opacity-40 disabled:cursor-not-allowed"
                 onClick={handleChatSend}
