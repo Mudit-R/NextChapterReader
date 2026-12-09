@@ -51,6 +51,28 @@ export function saveStudyNotebook(slug, notebook) {
   }
 }
 
+const lastReadKey = 'nextchapter:study:last-read'
+
+export function markStudyBookOpened(slug) {
+  try {
+    localStorage.setItem(lastReadKey, slug)
+  } catch {
+    // The reader still works when browser storage is unavailable.
+  }
+}
+
+export function loadLastStudyBook(books) {
+  try {
+    const slug = localStorage.getItem(lastReadKey)
+    const book = books.find((item) => item.slug === slug)
+    if (!book) return null
+    const { page } = loadStudyNotebook(book.slug)
+    return page ? { book, page } : null
+  } catch {
+    return null
+  }
+}
+
 export function notebookMarkdown(book, entries, readerUrl) {
   const sections = Object.entries(entries).sort(([a], [b]) => Number(a) - Number(b))
   return [

@@ -4,7 +4,7 @@ import { ArrowLeft, ArrowUpRight, Bookmark, Check, Download, Link as LinkIcon, N
 import PdfViewer from './PdfViewer'
 import StudyNotebook from './StudyNotebook'
 import StudyPassageSearch from './StudyPassageSearch'
-import { loadStudyNotebook, notebookMarkdown, parsePage, saveStudyNotebook } from '../lib/studyLibrary'
+import { loadStudyNotebook, markStudyBookOpened, notebookMarkdown, parsePage, saveStudyNotebook } from '../lib/studyLibrary'
 import './studyReader.css'
 
 export default function StudyReader({ book }) {
@@ -30,7 +30,8 @@ export default function StudyReader({ book }) {
     setTotalPages(count)
     setReady(true)
     onPageChange(startingPage)
-  }, [onPageChange])
+    markStudyBookOpened(book.slug)
+  }, [book.slug, onPageChange])
 
   const handleStatus = useCallback((status) => {
     if (status === 'loading' || status === 'error') setReady(false)

@@ -1,7 +1,7 @@
 import { lazy, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ArrowRight, BookOpen, Cable, Check, Copy, Search, ShieldCheck } from 'lucide-react'
-import { studyMcpUrl } from '../lib/studyLibrary'
+import { loadLastStudyBook, studyMcpUrl } from '../lib/studyLibrary'
 import './demo.css'
 
 const StudyReader = lazy(() => import('../components/StudyReader'))
@@ -105,6 +105,7 @@ function ConnectStudyTools() {
 
 function SampleShelf() {
   const [query, setQuery] = useState('')
+  const [lastRead] = useState(() => loadLastStudyBook(sampleBooks))
   const filteredBooks = useMemo(() => {
     const normalized = query.trim().toLowerCase()
     if (!normalized) return sampleBooks
@@ -121,6 +122,19 @@ function SampleShelf() {
         </div>
         <div className="demo-preview-note"><ShieldCheck size={19} /><span>Bookmarks, notes, and your place in each book are saved in this browser.</span></div>
       </section>
+
+      {lastRead && (
+        <section className="demo-resume" aria-labelledby="continue-reading">
+          <span className="demo-resume-icon"><BookOpen size={20} aria-hidden="true" /></span>
+          <div>
+            <h2 id="continue-reading">Continue reading</h2>
+            <p>{lastRead.book.title} <span>· Page {lastRead.page}</span></p>
+          </div>
+          <Link to={'/demo/read/' + lastRead.book.slug + '?page=' + lastRead.page}>
+            Resume book <ArrowRight size={15} aria-hidden="true" />
+          </Link>
+        </section>
+      )}
 
       <section className="demo-catalog" aria-labelledby="catalog-heading">
         <div className="demo-catalog-top">
